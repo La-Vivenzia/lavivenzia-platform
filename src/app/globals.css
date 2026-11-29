@@ -271,6 +271,10 @@
   --color-fg: var(--lv-fg);
   --color-fg-muted: var(--lv-fg-muted);
   --color-fg-subtle: var(--lv-fg-subtle);
+  --color-text: var(--lv-fg);
+  --color-text-muted: var(--lv-fg-muted);
+  --color-text-subtle: var(--lv-fg-subtle);
+  --color-text-inverse: var(--lv-heading);
 
   --color-primary: var(--lv-primary);
   --color-primary-soft: var(--lv-primary-soft);

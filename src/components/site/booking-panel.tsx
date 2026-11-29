@@ -812,7 +812,7 @@ function StepButton({
       aria-label={label}
       disabled={disabled}
       onClick={onClick}
-      className="text-text hover:bg-surface-sunken flex h-9 w-9 items-center justify-center rounded-pill transition-colors duration-200 disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent"
+      className="text-fg hover:bg-surface-2 flex h-9 w-9 items-center justify-center rounded-pill transition-colors duration-200 disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent"
     >
       {children}
     </button>
@@ -824,21 +824,21 @@ function PriceBreakdown({ quote }: { readonly quote: PriceQuote }) {
     <dl className="border-line flex flex-col gap-2.5 border-t pt-5 text-[13px]">
       {quote.lines.map((line) => (
         <div key={line.kind} className="flex items-baseline justify-between gap-4">
-          <dt className="text-text-muted">
+          <dt className="text-fg-muted font-light">
             {line.kind === "per_person"
               ? `${money(line.unitPriceMinor, quote.currency)} × ${line.quantity} ${line.quantity === 1 ? "guest" : "guests"}`
               : `Private group of ${quote.guests}`}
           </dt>
-          <dd className="text-text tabular-nums">{money(line.amountMinor, quote.currency)}</dd>
+          <dd className="text-heading font-medium tabular-nums">{money(line.amountMinor, quote.currency)}</dd>
         </div>
       ))}
       <div className="border-line flex items-baseline justify-between gap-4 border-t pt-3">
-        <dt className="text-text font-semibold">Total ({quote.currency})</dt>
-        <dd className="font-display text-text text-[20px] tabular-nums">
+        <dt className="text-heading font-semibold text-[14.5px]">Total ({quote.currency})</dt>
+        <dd className="font-display text-accent text-[22px] font-semibold tabular-nums">
           {money(quote.totalMinor, quote.currency)}
         </dd>
       </div>
-      <p className="text-text-subtle text-[11px] leading-relaxed">
+      <p className="text-fg-subtle text-[11px] leading-relaxed font-light">
         The host&rsquo;s price. 5-minute capacity hold reserved upon confirmation.
       </p>
     </dl>
@@ -883,11 +883,11 @@ function Confirmation({
   return (
     <section aria-labelledby="booking-confirmed" className="flex flex-col gap-6">
       <div className="flex flex-col items-start gap-3" role="status">
-        <span className="bg-success-wash text-success flex h-10 w-10 items-center justify-center rounded-pill">
+        <span className="bg-accent/15 text-gold-light border border-accent/40 flex h-10 w-10 items-center justify-center rounded-pill">
           <Check className="h-5 w-5" aria-hidden="true" />
         </span>
-        <span className="eyebrow">Payment Authorized (Test Mode)</span>
-        <h2 id="booking-confirmed" className="font-display text-text text-[24px] leading-tight">
+        <span className="eyebrow text-accent-ink">Payment Authorized (Test Mode)</span>
+        <h2 id="booking-confirmed" className="font-display text-heading text-[24px] leading-tight font-medium">
           You&rsquo;re going.
         </h2>
       </div>
@@ -903,7 +903,7 @@ function Confirmation({
 
       {/* Voucher Summary */}
       <div className="border-line flex flex-col gap-3 border-t pt-5">
-        <span className="eyebrow">Reservation Summary</span>
+        <span className="eyebrow text-accent-ink">Reservation Summary</span>
         <dl className="flex flex-col gap-2.5 text-[13px]">
           <VoucherRow label="Experience" value={title} />
           <VoucherRow
@@ -966,8 +966,8 @@ function VoucherRow({
 }) {
   return (
     <div className="flex items-baseline justify-between gap-4">
-      <dt className="text-text-subtle shrink-0">{label}</dt>
-      <dd className={cn("text-text text-right break-all", mono && "font-mono text-[12px]")}>
+      <dt className="text-fg-subtle shrink-0 font-light">{label}</dt>
+      <dd className={cn("text-heading text-right break-all font-medium", mono && "font-mono text-[12px] text-accent")}>
         {value}
       </dd>
     </div>
