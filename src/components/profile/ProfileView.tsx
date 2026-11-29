@@ -239,27 +239,39 @@ export function ProfileView({ initialProfile, initialSessions }: ProfileViewProp
   const tierName = profile.roles.includes("host") ? "Patron Host" : "Founding Patron";
 
   return (
-    <div className="flex flex-col gap-10">
-      {/* Patron Digital Membership Passport Card (Aman / Soho House Inspired) */}
-      <div className="relative isolate overflow-hidden rounded-card border border-accent/40 bg-gradient-to-br from-[#131F18] via-[#0E1712] to-[#0A100C] p-6 sm:p-8 lg:p-10 shadow-editorial text-text-inverse">
-        <div
-          className="pointer-events-none absolute -right-16 -top-16 h-72 w-72 rounded-full bg-accent/10 blur-3xl"
-          aria-hidden="true"
-        />
-        <div
-          className="pointer-events-none absolute -left-16 -bottom-16 h-64 w-64 rounded-full bg-primary/25 blur-3xl"
-          aria-hidden="true"
-        />
+    <div className="grid grid-cols-1 lg:grid-cols-[360px_minmax(0,1fr)] xl:grid-cols-[380px_minmax(0,1fr)] gap-8 lg:gap-12 items-start">
+      {/* ── Left Column: Digital Membership Passport Card (Aman / Soho House Inspired) ── */}
+      <aside className="lg:sticky lg:top-24 flex flex-col gap-4">
+        <div className="relative isolate overflow-hidden rounded-card border border-accent/40 bg-gradient-to-br from-[#142019] via-[#0E1612] to-[#080D0A] p-6 sm:p-7 shadow-editorial text-text-inverse">
+          <div
+            className="pointer-events-none absolute -right-12 -top-12 h-56 w-56 rounded-full bg-accent/15 blur-3xl"
+            aria-hidden="true"
+          />
+          <div
+            className="pointer-events-none absolute -left-12 -bottom-12 h-48 w-48 rounded-full bg-primary/30 blur-3xl"
+            aria-hidden="true"
+          />
 
-        <div className="relative z-10 flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-5">
-            <div className="relative flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-full border border-accent/40 bg-black/40 ring-2 ring-accent/30 text-xl font-medium tracking-wider text-text-inverse shadow-inner">
+          {/* Card Top: Brand Wordmark & Tier Pill */}
+          <div className="relative z-10 flex items-center justify-between gap-3 border-b border-white/10 pb-4">
+            <span className="font-display text-[15px] font-medium tracking-[0.16em] uppercase text-text-inverse">
+              La Vivenzia
+            </span>
+            <span className="inline-flex items-center gap-1.5 rounded-pill border border-accent/50 bg-accent/15 px-2.5 py-0.5 font-mono text-[9.5px] tracking-[0.18em] uppercase text-gold-light shadow-sm">
+              <Crown className="h-3 w-3 text-gold" strokeWidth={1.5} aria-hidden="true" />
+              {tierName}
+            </span>
+          </div>
+
+          {/* Card Middle: Avatar & Patron Identity */}
+          <div className="relative z-10 mt-6 flex flex-col items-center text-center">
+            <div className="relative flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-full border border-accent/50 bg-black/50 ring-4 ring-accent/20 text-2xl font-serif tracking-wider text-gold-light shadow-raised">
               {profile.avatarUrl && !avatarError ? (
                 <Image
                   src={profile.avatarUrl}
                   alt={profile.fullName ?? "Patron Avatar"}
                   fill
-                  sizes="80px"
+                  sizes="96px"
                   className="object-cover"
                   onError={() => setAvatarError(true)}
                   unoptimized
@@ -269,98 +281,121 @@ export function ProfileView({ initialProfile, initialSessions }: ProfileViewProp
               )}
             </div>
 
-            <div className="flex flex-col gap-1.5">
-              <div className="flex flex-wrap items-center gap-2">
-                <h1 className="font-display text-2xl font-normal text-text-inverse sm:text-3xl">
-                  {profile.fullName || "Esteemed Patron"}
-                </h1>
-                <span className="inline-flex items-center gap-1.5 rounded-pill border border-accent/50 bg-accent/15 px-3 py-1 font-mono text-[10px] tracking-[0.2em] uppercase text-gold-light shadow-sm">
-                  <Crown className="h-3 w-3 text-gold" strokeWidth={1.5} aria-hidden="true" />
-                  {tierName} · {memberId}
+            <div className="mt-3.5 flex flex-col items-center gap-1">
+              <h2 className="font-display text-xl font-normal text-text-inverse sm:text-2xl">
+                {profile.fullName || "Esteemed Patron"}
+              </h2>
+              <p className="text-[12.5px] font-light text-text-inverse-muted">{profile.email}</p>
+
+              <div className="mt-2.5 flex flex-wrap items-center justify-center gap-1.5">
+                <span className="rounded-pill border border-white/15 bg-white/5 px-2.5 py-0.5 font-mono text-[10px] tracking-[0.14em] uppercase text-gold-light">
+                  {memberId}
                 </span>
                 {profile.emailVerifiedAt ? (
-                  <span className="inline-flex items-center gap-1 rounded-pill border border-emerald-400/40 bg-emerald-500/15 px-2.5 py-0.5 text-[9.5px] font-medium tracking-[0.18em] uppercase text-emerald-300">
-                    <Check className="h-3 w-3 stroke-[2]" aria-hidden="true" />
+                  <span className="inline-flex items-center gap-1 rounded-pill border border-emerald-400/40 bg-emerald-500/15 px-2 py-0.5 text-[9px] font-medium tracking-[0.16em] uppercase text-emerald-300">
+                    <Check className="h-2.5 w-2.5 stroke-[2.5]" aria-hidden="true" />
                     Verified
                   </span>
                 ) : null}
               </div>
-
-              <p className="text-[13px] text-text-inverse-muted font-light">{profile.email}</p>
-              <p className="text-[10.5px] text-accent/80 tracking-[0.16em] uppercase font-light">
-                Member of La Vivenzia Circle since {memberSinceYear}
-              </p>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 sm:self-center">
+          {/* Card Footer: Privileges & Since Date */}
+          <div className="relative z-10 mt-6 border-t border-white/10 pt-4">
+            <p className="text-center font-sans text-[10px] font-light tracking-[0.18em] uppercase text-accent/80">
+              Member Circle · Since {memberSinceYear}
+            </p>
+
+            <ul className="mt-3 space-y-2 text-[11.5px] font-light text-text-inverse-muted">
+              <li className="flex items-center gap-2">
+                <Sparkles className="h-3 w-3 text-accent shrink-0" strokeWidth={1.5} />
+                <span>Priority tables & private rooms</span>
+              </li>
+              <li className="flex items-center gap-2">
+                <Compass className="h-3 w-3 text-accent shrink-0" strokeWidth={1.5} />
+                <span>Automated butler arrival companion</span>
+              </li>
+              <li className="flex items-center gap-2">
+                <Utensils className="h-3 w-3 text-accent shrink-0" strokeWidth={1.5} />
+                <span>Bespoke culinary genome curation</span>
+              </li>
+            </ul>
+          </div>
+        </div>
+
+        {/* Roles & Sign out action */}
+        <div className="flex items-center justify-between gap-2 rounded-card border border-line bg-surface p-3 shadow-sm">
+          <div className="flex flex-wrap gap-1.5">
             {profile.roles.map((r) => (
               <span
                 key={r}
-                className="rounded-pill border border-white/15 bg-white/5 backdrop-blur-md px-3 py-1 text-[10px] font-medium tracking-[0.16em] uppercase text-text-inverse-muted"
+                className="rounded-pill border border-line bg-surface-2 px-2.5 py-0.5 text-[10px] font-medium tracking-[0.16em] uppercase text-fg-muted"
               >
                 {r.replace("_", " ")}
               </span>
             ))}
-
-            <form action="/sign-out" method="post" className="inline-flex">
-              <button
-                type="submit"
-                className="inline-flex items-center gap-1.5 rounded-pill border border-white/20 bg-white/10 backdrop-blur-md px-3.5 py-1 text-[10px] font-medium tracking-[0.16em] uppercase text-text-inverse hover:border-danger/60 hover:bg-danger/20 hover:text-danger-light transition-all"
-              >
-                <LogOut className="h-3 w-3" aria-hidden="true" />
-                Sign out
-              </button>
-            </form>
           </div>
+
+          <form action="/sign-out" method="post" className="inline-flex">
+            <button
+              type="submit"
+              className="inline-flex items-center gap-1.5 rounded-pill border border-line bg-surface-2 px-3 py-1 text-[10.5px] font-medium tracking-[0.14em] uppercase text-fg-muted hover:border-danger/40 hover:bg-danger/10 hover:text-danger transition-colors"
+            >
+              <LogOut className="h-3 w-3" aria-hidden="true" />
+              Sign out
+            </button>
+          </form>
         </div>
-      </div>
+      </aside>
 
-      {/* Tabs Bar */}
-      <div className="border-b border-line">
-        <nav
-          className="rail -mb-px flex space-x-6 sm:space-x-8 overflow-x-auto"
-          aria-label="Settings tabs"
-        >
-          {[
-            { id: "personal", label: "Personal Details", icon: User },
-            { id: "taste", label: "Taste & Curation", icon: Utensils },
-            { id: "security", label: "Security & Devices", icon: Shield },
-            { id: "journeys", label: "My Curations", icon: Compass },
-          ].map((tab) => {
-            const Icon = tab.icon;
-            const isSelected = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setActiveTab(tab.id as TabId)}
-                className={cn(
-                  "group inline-flex items-center gap-2 whitespace-nowrap border-b-2 py-3.5 px-0.5 text-[11.5px] font-medium tracking-[0.18em] uppercase transition-colors duration-200",
-                  isSelected
-                    ? "border-accent text-accent-ink"
-                    : "border-transparent text-fg-muted hover:border-line-strong hover:text-heading",
-                )}
-                aria-current={isSelected ? "page" : undefined}
-              >
-                <Icon
+      {/* ── Right Column: Preferences & Settings Suite ── */}
+      <div className="flex min-w-0 flex-col gap-8">
+        {/* Tabs Bar */}
+        <div className="border-b border-line">
+          <nav
+            className="rail -mb-px flex space-x-6 sm:space-x-8 overflow-x-auto"
+            aria-label="Settings tabs"
+          >
+            {[
+              { id: "personal", label: "Personal Details", icon: User },
+              { id: "taste", label: "Taste & Curation", icon: Utensils },
+              { id: "security", label: "Security & Devices", icon: Shield },
+              { id: "journeys", label: "My Curations", icon: Compass },
+            ].map((tab) => {
+              const Icon = tab.icon;
+              const isSelected = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveTab(tab.id as TabId)}
                   className={cn(
-                    "h-3.5 w-3.5 transition-colors",
-                    isSelected ? "text-accent-ink" : "text-fg-subtle group-hover:text-heading",
+                    "group inline-flex items-center gap-2 whitespace-nowrap border-b-2 py-3.5 px-0.5 text-[11.5px] font-medium tracking-[0.18em] uppercase transition-colors duration-200",
+                    isSelected
+                      ? "border-accent text-accent-ink"
+                      : "border-transparent text-fg-muted hover:border-line-strong hover:text-heading",
                   )}
-                  strokeWidth={1.5}
-                  aria-hidden="true"
-                />
-                {tab.label}
-              </button>
-            );
-          })}
-        </nav>
-      </div>
+                  aria-current={isSelected ? "page" : undefined}
+                >
+                  <Icon
+                    className={cn(
+                      "h-3.5 w-3.5 transition-colors",
+                      isSelected ? "text-accent-ink" : "text-fg-subtle group-hover:text-heading",
+                    )}
+                    strokeWidth={1.5}
+                    aria-hidden="true"
+                  />
+                  {tab.label}
+                </button>
+              );
+            })}
+          </nav>
+        </div>
 
-      {/* Tab 1: Personal Details */}
-      {activeTab === "personal" && (
-        <form onSubmit={handleSavePersonal} className="flex max-w-2xl flex-col gap-6">
+        {/* Tab 1: Personal Details */}
+        {activeTab === "personal" && (
+          <form onSubmit={handleSavePersonal} className="flex w-full flex-col gap-6">
           <div className="flex flex-col gap-1">
             <h2 className="font-display text-xl text-heading">Personal Details</h2>
             <p className="text-[13px] text-fg-subtle font-light">
@@ -758,6 +793,7 @@ export function ProfileView({ initialProfile, initialSessions }: ProfileViewProp
           </div>
         </div>
       )}
+      </div>
     </div>
   );
 }
