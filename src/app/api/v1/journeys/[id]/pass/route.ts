@@ -1,7 +1,11 @@
 import { z } from "zod";
 
 import { getPrincipal } from "@/lib/auth-context";
-import { getJourneyPassService, sendJourneyPassEmail } from "@/lib/container";
+import {
+  getJourneyPassService,
+  getNotificationService,
+  sendJourneyPassEmail,
+} from "@/lib/container";
 import { jsonResponse, parseJsonBody, withRoute } from "@/lib/http";
 import { getLogger } from "@/lib/logger";
 import { enforceIpRateLimit } from "@/lib/rate-limit";
@@ -59,6 +63,24 @@ export const POST = withRoute<RouteContext>(async (request, { params }) => {
   const pass = await getJourneyPassService().issue({ journeyId: id, ...body });
 
   if (principal) {
+    try {
+      await getNotificationService().emitNotification({
+        userId: principal.userId,
+        type: "journey_pass",
+        title: `Digital VIP Pass Issued: ${pass.journey.title}`,
+        body: `Your digital pass (${pass.reference}) is ready for your upcoming curated evening.`,
+        actionUrl: `/journeys/${id}`,
+      });
+    } catch (error: unknown) {
+      getLogger().warn(
+        {
+          reference: pass.reference,
+          reason: error instanceof Error ? error.message : "unknown error",
+        },
+        "journey pass notification was not emitted",
+      );
+    }
+
     void sendJourneyPassEmail(principal.email, pass).catch((error: unknown) => {
       getLogger().warn(
         {

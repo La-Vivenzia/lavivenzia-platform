@@ -1,7 +1,7 @@
 import { requirePrincipal } from "@/lib/auth-context";
-import { jsonResponse, withRoute } from "@/lib/http";
+import { getNotificationService } from "@/lib/container";
 import { NotFoundError } from "@/lib/errors";
-import { markNotificationRead } from "@/modules/notifications/service";
+import { jsonResponse, withRoute } from "@/lib/http";
 
 export const dynamic = "force-dynamic";
 
@@ -20,7 +20,7 @@ export const POST = withRoute<RouteContext>(async (_request, { params }) => {
   const principal = await requirePrincipal();
   const { id } = await params;
 
-  const updated = markNotificationRead(id, principal.userId);
+  const updated = await getNotificationService().markNotificationRead(id, principal.userId);
   if (!updated) {
     throw new NotFoundError(`Notification ${id} not found.`, { id });
   }

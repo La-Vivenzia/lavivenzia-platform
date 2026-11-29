@@ -1,44 +1,29 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import {
-  _clearStore,
-  createNotification,
-  getUnreadCount,
-  listNotifications,
-  markAllAsRead,
-  markAsRead,
-  seedNotificationsForUser,
-} from "@/modules/notifications/repository";
-import {
-  emitNotification,
-  getNotificationsForUser,
-  markAllNotificationsRead,
-  markNotificationRead,
-} from "@/modules/notifications/service";
+import { createNotificationRepository } from "@/adapters/persistence/prisma/notification-repositories";
+import type { PrismaClient } from "@/lib/db";
+import { createInMemoryNotificationRepository } from "@/modules/notifications/repository";
+import { NotificationService } from "@/modules/notifications/service";
+import type { Notification } from "@/modules/notifications/types";
 
-/**
- * Notification system — domain service and repository.
- *
- * Tests are grouped into three layers: the low-level repository (pure
- * in-memory CRUD), the service façade (what the route handlers call), and
- * the seed behaviour (the inbox that materialises on a patron's first open).
- *
- * No HTTP infrastructure is involved: the in-memory store is a first-class
- * implementation, not a stub, so there is nothing to mock.
- */
+const USER_A = "11111111-1111-4111-8111-111111111111";
+const USER_B = "22222222-2222-4222-8222-222222222222";
 
-const USER_A = "patron-a@lavivenzia.com";
-const USER_B = "patron-b@lavivenzia.com";
+let store: Map<string, Notification>;
+let repo: ReturnType<typeof createInMemoryNotificationRepository>;
+let service: NotificationService;
 
-// Keep the store clean between every test.
-beforeEach(() => _clearStore());
-afterEach(() => _clearStore());
+beforeEach(() => {
+  store = new Map<string, Notification>();
+  repo = createInMemoryNotificationRepository(store);
+  service = new NotificationService({ repository: repo });
+});
 
 // ── Repository ──────────────────────────────────────────────────────────────
 
-describe("createNotification", () => {
-  it("persists a notification with a generated id and null readAt", () => {
-    const n = createNotification({
+describe("in-memory NotificationRepository", () => {
+  it("persists a notification with a generated id and null readAt", async () => {
+    const n = await repo.create({
       userId: USER_A,
       type: "system",
       title: "Hello",
@@ -52,214 +37,242 @@ describe("createNotification", () => {
     expect(typeof n.createdAt).toBe("string");
   });
 
-  it("stores an optional actionUrl when provided", () => {
-    const n = createNotification({
+  it("stores an optional actionUrl when provided and omits it when absent", async () => {
+    const withUrl = await repo.create({
       userId: USER_A,
       type: "booking_confirmed",
       title: "Confirmed",
       body: "Your booking is live.",
       actionUrl: "/experiences/effingut",
     });
-    expect(n.actionUrl).toBe("/experiences/effingut");
-  });
-
-  it("does not set actionUrl when omitted", () => {
-    const n = createNotification({
+    const withoutUrl = await repo.create({
       userId: USER_A,
       type: "system",
       title: "Hi",
       body: "No link.",
     });
-    expect(n.actionUrl).toBeUndefined();
+
+    expect(withUrl.actionUrl).toBe("/experiences/effingut");
+    expect(withoutUrl.actionUrl).toBeUndefined();
   });
-});
 
-describe("listNotifications", () => {
-  it("returns notifications for the requested user only", () => {
-    createNotification({ userId: USER_A, type: "system", title: "A1", body: "b" });
-    createNotification({ userId: USER_B, type: "system", title: "B1", body: "b" });
-    createNotification({ userId: USER_A, type: "system", title: "A2", body: "b" });
+  it("returns notifications for the requested user only, newest first", async () => {
+    await repo.create({ userId: USER_A, type: "system", title: "A1", body: "b" });
+    await repo.create({ userId: USER_B, type: "system", title: "B1", body: "b" });
+    await repo.create({ userId: USER_A, type: "system", title: "A2", body: "b" });
 
-    const result = listNotifications(USER_A);
+    const result = await repo.listForUser(USER_A);
     expect(result).toHaveLength(2);
     expect(result.every((n) => n.userId === USER_A)).toBe(true);
+    expect(result[0]!.createdAt >= result[1]!.createdAt).toBe(true);
   });
 
-  it("returns an empty array when the user has no notifications", () => {
-    expect(listNotifications(USER_A)).toHaveLength(0);
+  it("counts only unread notifications for the given user", async () => {
+    const n1 = await repo.create({ userId: USER_A, type: "system", title: "1", body: "" });
+    await repo.create({ userId: USER_A, type: "system", title: "2", body: "" });
+    await repo.create({ userId: USER_B, type: "system", title: "3", body: "" });
+
+    await repo.markAsRead(n1.id, USER_A);
+
+    expect(await repo.getUnreadCount(USER_A)).toBe(1);
+    expect(await repo.getUnreadCount(USER_B)).toBe(1);
   });
 
-  it("sorts newest first", () => {
-    createNotification({ userId: USER_A, type: "system", title: "Old", body: "" });
-    createNotification({ userId: USER_A, type: "system", title: "New", body: "" });
+  it("stamps readAt, enforces ownership, and is idempotent on markAsRead", async () => {
+    const n = await repo.create({ userId: USER_A, type: "system", title: "T", body: "" });
+    expect(await repo.markAsRead("no-such-id", USER_A)).toBeNull();
+    expect(await repo.markAsRead(n.id, USER_B)).toBeNull();
 
-    const [first, second] = listNotifications(USER_A);
-    // createdAt is an ISO string; lexicographic comparison is correct for it.
-    expect(first!.createdAt >= second!.createdAt).toBe(true);
-  });
-});
-
-describe("getUnreadCount", () => {
-  it("counts only unread notifications for the given user", () => {
-    const n1 = createNotification({ userId: USER_A, type: "system", title: "1", body: "" });
-    createNotification({ userId: USER_A, type: "system", title: "2", body: "" });
-    createNotification({ userId: USER_B, type: "system", title: "3", body: "" });
-
-    markAsRead(n1.id, USER_A);
-
-    expect(getUnreadCount(USER_A)).toBe(1);
-    expect(getUnreadCount(USER_B)).toBe(1);
-  });
-
-  it("returns 0 when all are read", () => {
-    const n = createNotification({ userId: USER_A, type: "system", title: "X", body: "" });
-    markAsRead(n.id, USER_A);
-    expect(getUnreadCount(USER_A)).toBe(0);
-  });
-});
-
-describe("markAsRead", () => {
-  it("stamps readAt on the target notification", () => {
-    const n = createNotification({ userId: USER_A, type: "system", title: "T", body: "" });
-    expect(n.readAt).toBeNull();
-
-    const updated = markAsRead(n.id, USER_A);
-    expect(updated).not.toBeNull();
-    expect(updated!.readAt).not.toBeNull();
-  });
-
-  it("returns null when the notification does not exist", () => {
-    expect(markAsRead("no-such-id", USER_A)).toBeNull();
-  });
-
-  it("returns null when the notification belongs to a different user", () => {
-    const n = createNotification({ userId: USER_B, type: "system", title: "T", body: "" });
-    expect(markAsRead(n.id, USER_A)).toBeNull();
-  });
-
-  it("is idempotent: calling twice keeps the first readAt", () => {
-    const n = createNotification({ userId: USER_A, type: "system", title: "T", body: "" });
-    const first = markAsRead(n.id, USER_A);
-    const second = markAsRead(n.id, USER_A);
-    // Both succeed; the timestamp may drift slightly but both are truthy.
+    const first = await repo.markAsRead(n.id, USER_A);
+    const second = await repo.markAsRead(n.id, USER_A);
+    expect(first).not.toBeNull();
     expect(first!.readAt).not.toBeNull();
-    expect(second!.readAt).not.toBeNull();
+    expect(second!.readAt).toBe(first!.readAt);
+  });
+
+  it("stamps all unread notifications for the user without touching others", async () => {
+    await repo.create({ userId: USER_A, type: "system", title: "1", body: "" });
+    await repo.create({ userId: USER_A, type: "system", title: "2", body: "" });
+    await repo.create({ userId: USER_B, type: "system", title: "3", body: "" });
+
+    await repo.markAllAsRead(USER_A);
+
+    expect(await repo.getUnreadCount(USER_A)).toBe(0);
+    expect(await repo.getUnreadCount(USER_B)).toBe(1);
+  });
+
+  it("seeds welcome notifications idempotently", async () => {
+    await repo.seedForUser(USER_A);
+    const firstList = await repo.listForUser(USER_A);
+    expect(firstList.length).toBeGreaterThan(0);
+    expect(firstList.some((n) => n.title.toLowerCase().includes("patron circle"))).toBe(true);
+
+    await repo.seedForUser(USER_A);
+    const secondList = await repo.listForUser(USER_A);
+    expect(secondList).toHaveLength(firstList.length);
+  });
+
+  it("persists notifications and read states across separate repository instances", async () => {
+    const instance1 = createInMemoryNotificationRepository(store);
+    const instance2 = createInMemoryNotificationRepository(store);
+
+    const created = await instance1.create({
+      userId: USER_A,
+      type: "journey_pass",
+      title: "Pass Issued",
+      body: "Ready",
+      actionUrl: "/journeys/test",
+    });
+
+    const listedOnInstance2 = await instance2.listForUser(USER_A);
+    expect(listedOnInstance2.map((n) => n.id)).toContain(created.id);
+
+    await instance2.markAsRead(created.id, USER_A);
+    expect(await instance1.getUnreadCount(USER_A)).toBe(0);
   });
 });
 
-describe("markAllAsRead", () => {
-  it("stamps all unread notifications for the user", () => {
-    createNotification({ userId: USER_A, type: "system", title: "1", body: "" });
-    createNotification({ userId: USER_A, type: "system", title: "2", body: "" });
-    createNotification({ userId: USER_B, type: "system", title: "3", body: "" });
+// ── Prisma Adapter ──────────────────────────────────────────────────────────
 
-    markAllAsRead(USER_A);
+describe("Prisma NotificationRepository", () => {
+  it("seeds with skipDuplicates and persists across separate repository instances", async () => {
+    const rows = new Map<
+      string,
+      {
+        id: string;
+        userId: string;
+        type: string;
+        title: string;
+        body: string;
+        actionUrl: string | null;
+        readAt: Date | null;
+        createdAt: Date;
+      }
+    >();
 
-    expect(getUnreadCount(USER_A)).toBe(0);
-    // USER_B is untouched.
-    expect(getUnreadCount(USER_B)).toBe(1);
-  });
+    const mockPrisma = {
+      notification: {
+        count: vi.fn(async ({ where }: { where: { userId: string; readAt?: null } }) => {
+          return [...rows.values()].filter(
+            (r) => r.userId === where.userId && (where.readAt === undefined || r.readAt === null),
+          ).length;
+        }),
+        createMany: vi.fn(
+          async ({
+            data,
+            skipDuplicates,
+          }: {
+            data: Array<{
+              id: string;
+              userId: string;
+              type: string;
+              title: string;
+              body: string;
+              actionUrl: string | null;
+              readAt: Date | null;
+              createdAt: Date;
+            }>;
+            skipDuplicates?: boolean;
+          }) => {
+            let count = 0;
+            for (const item of data) {
+              if (rows.has(item.id) && skipDuplicates) continue;
+              rows.set(item.id, { ...item });
+              count += 1;
+            }
+            return { count };
+          },
+        ),
+        findMany: vi.fn(async ({ where }: { where: { userId: string } }) => {
+          return [...rows.values()]
+            .filter((r) => r.userId === where.userId)
+            .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+        }),
+        updateMany: vi.fn(
+          async ({
+            where,
+            data,
+          }: {
+            where: { id?: string; userId: string; readAt: null };
+            data: { readAt: Date };
+          }) => {
+            let count = 0;
+            for (const row of rows.values()) {
+              if (
+                row.userId === where.userId &&
+                row.readAt === null &&
+                (where.id === undefined || row.id === where.id)
+              ) {
+                row.readAt = data.readAt;
+                count += 1;
+              }
+            }
+            return { count };
+          },
+        ),
+        findFirst: vi.fn(async ({ where }: { where: { id: string; userId: string } }) => {
+          const row = rows.get(where.id);
+          return row && row.userId === where.userId ? row : null;
+        }),
+        create: vi.fn(
+          async ({
+            data,
+          }: {
+            data: {
+              id: string;
+              userId: string;
+              type: string;
+              title: string;
+              body: string;
+              actionUrl: string | null;
+              readAt: Date | null;
+            };
+          }) => {
+            const row = { ...data, createdAt: new Date() };
+            rows.set(row.id, row);
+            return row;
+          },
+        ),
+      },
+    } as unknown as PrismaClient;
 
-  it("is a no-op when there are no notifications", () => {
-    expect(() => markAllAsRead(USER_A)).not.toThrow();
-  });
-});
+    const repoA = createNotificationRepository(mockPrisma);
+    const repoB = createNotificationRepository(mockPrisma);
 
-// ── Seed ─────────────────────────────────────────────────────────────────────
-
-describe("seedNotificationsForUser", () => {
-  it("creates at least one notification for a new patron", () => {
-    seedNotificationsForUser(USER_A);
-    expect(listNotifications(USER_A).length).toBeGreaterThan(0);
-  });
-
-  it("does not duplicate notifications on repeated calls", () => {
-    seedNotificationsForUser(USER_A);
-    const countAfterFirst = listNotifications(USER_A).length;
-
-    seedNotificationsForUser(USER_A);
-    const countAfterSecond = listNotifications(USER_A).length;
-
-    expect(countAfterSecond).toBe(countAfterFirst);
-  });
-
-  it("seeds notifications with null readAt so the inbox shows unread items", () => {
-    seedNotificationsForUser(USER_A);
-    const unread = listNotifications(USER_A).filter((n) => n.readAt === null);
-    expect(unread.length).toBeGreaterThan(0);
-  });
-
-  it("includes a welcome notification in the seed", () => {
-    seedNotificationsForUser(USER_A);
-    const welcome = listNotifications(USER_A).find((n) =>
-      n.title.toLowerCase().includes("patron circle"),
+    await Promise.all([repoA.seedForUser(USER_A), repoB.seedForUser(USER_A)]);
+    expect(mockPrisma.notification.createMany).toHaveBeenCalledWith(
+      expect.objectContaining({ skipDuplicates: true }),
     );
-    expect(welcome).toBeDefined();
+    expect((await repoB.listForUser(USER_A)).length).toBe(3);
+
+    const emitted = await repoA.create({
+      userId: USER_A,
+      type: "journey_pass",
+      title: "Digital VIP Pass Issued",
+      body: "Pass ready.",
+      actionUrl: "/journeys/starlit-romance",
+    });
+
+    const fromRepoB = await repoB.listForUser(USER_A);
+    expect(fromRepoB.some((n) => n.id === emitted.id)).toBe(true);
+
+    // Ownership check via repoB
+    expect(await repoB.markAsRead(emitted.id, USER_B)).toBeNull();
+    const read = await repoB.markAsRead(emitted.id, USER_A);
+    expect(read?.readAt).not.toBeNull();
   });
 });
 
 // ── Service façade ───────────────────────────────────────────────────────────
 
-describe("getNotificationsForUser", () => {
-  it("seeds the inbox on first call and returns notifications with an unread count", () => {
-    const { notifications, unreadCount } = getNotificationsForUser(USER_A);
+describe("NotificationService", () => {
+  it("seeds on first read and returns matching unreadCount", async () => {
+    const { notifications, unreadCount } = await service.getNotificationsForUser(USER_A);
     expect(notifications.length).toBeGreaterThan(0);
-    expect(unreadCount).toBeGreaterThan(0);
+    expect(unreadCount).toBe(notifications.filter((n) => n.readAt === null).length);
   });
 
-  it("includes unreadCount that matches the number of unread items", () => {
-    const { notifications, unreadCount } = getNotificationsForUser(USER_A);
-    const actualUnread = notifications.filter((n) => n.readAt === null).length;
-    expect(unreadCount).toBe(actualUnread);
-  });
-});
-
-describe("markNotificationRead (service)", () => {
-  it("marks a notification as read and returns the updated record", () => {
-    const n = emitNotification({ userId: USER_A, type: "system", title: "X", body: "" });
-    const updated = markNotificationRead(n.id, USER_A);
-    expect(updated).not.toBeNull();
-    expect(updated!.readAt).not.toBeNull();
-  });
-
-  it("returns null for an unknown notification id", () => {
-    expect(markNotificationRead("ghost", USER_A)).toBeNull();
-  });
-});
-
-describe("markAllNotificationsRead (service)", () => {
-  it("clears the unread count after marking all", () => {
-    emitNotification({ userId: USER_A, type: "system", title: "1", body: "" });
-    emitNotification({ userId: USER_A, type: "system", title: "2", body: "" });
-
-    markAllNotificationsRead(USER_A);
-
-    const { unreadCount } = getNotificationsForUser(USER_A);
-    expect(unreadCount).toBe(0);
-  });
-});
-
-describe("emitNotification", () => {
-  it("creates a notification and returns it", () => {
-    const n = emitNotification({
-      userId: USER_A,
-      type: "booking_confirmed",
-      title: "Booking Confirmed: Effingut",
-      body: "Your table is reserved.",
-      actionUrl: "/experiences/effingut",
-    });
-
-    expect(n.id).toBeTruthy();
-    expect(n.type).toBe("booking_confirmed");
-    expect(n.actionUrl).toBe("/experiences/effingut");
-  });
-
-  it("does not affect another user's inbox", () => {
-    emitNotification({ userId: USER_A, type: "system", title: "A", body: "" });
-    expect(getUnreadCount(USER_B)).toBe(0);
-  });
-
-  it("supports all five notification types without throwing", () => {
+  it("supports all five notification types", async () => {
     const types = [
       "booking_confirmed",
       "journey_pass",
@@ -269,9 +282,90 @@ describe("emitNotification", () => {
     ] as const;
 
     for (const type of types) {
-      expect(() =>
-        emitNotification({ userId: USER_A, type, title: type, body: "" }),
-      ).not.toThrow();
+      const created = await service.emitNotification({
+        userId: USER_A,
+        type,
+        title: type,
+        body: "",
+      });
+      expect(created.type).toBe(type);
     }
+  });
+});
+
+// ── API Routes ───────────────────────────────────────────────────────────────
+
+describe("Notification API routes", () => {
+  it("awaits async service operations across GET, POST read, and POST read-all", async () => {
+    vi.resetModules();
+
+    const mockPrincipal = { userId: USER_A, email: "patron@lavivenzia.com", roles: ["TRAVELLER"] };
+    const mockNotifications: Notification[] = [
+      {
+        id: "n-1",
+        userId: USER_A,
+        type: "journey_pass",
+        title: "Pass",
+        body: "Ready",
+        actionUrl: "/journeys/starlit-romance",
+        readAt: null,
+        createdAt: new Date().toISOString(),
+      },
+    ];
+    const mockService = {
+      getNotificationsForUser: vi.fn(async () => ({
+        notifications: mockNotifications,
+        unreadCount: 1,
+      })),
+      markNotificationRead: vi.fn(async (id: string, userId: string) =>
+        id === "n-1" && userId === USER_A
+          ? { ...mockNotifications[0]!, readAt: new Date().toISOString() }
+          : null,
+      ),
+      markAllNotificationsRead: vi.fn(async () => {}),
+    };
+
+    vi.doMock("@/lib/logger", () => ({
+      getLogger: () => ({ warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() }),
+      withLogContext: (_ctx: unknown, fn: () => unknown) => fn(),
+    }));
+    vi.doMock("@/lib/auth-context", () => ({
+      requirePrincipal: vi.fn(async () => mockPrincipal),
+    }));
+    vi.doMock("@/lib/container", () => ({
+      getNotificationService: () => mockService,
+    }));
+
+    const { GET } = await import("@/app/api/v1/notifications/route");
+    const { POST: postRead } = await import("@/app/api/v1/notifications/[id]/read/route");
+    const { POST: postReadAll } = await import("@/app/api/v1/notifications/read-all/route");
+
+    const listRes = await GET(new Request("http://localhost/api/v1/notifications"), undefined);
+    expect(listRes.status).toBe(200);
+    expect(await listRes.json()).toEqual({ notifications: mockNotifications, unreadCount: 1 });
+
+    const readRes = await postRead(
+      new Request("http://localhost/api/v1/notifications/n-1/read", { method: "POST" }),
+      {
+        params: Promise.resolve({ id: "n-1" }),
+      },
+    );
+    expect(readRes.status).toBe(200);
+    expect((await readRes.json()).notification.readAt).toBeTruthy();
+
+    const missingRes = await postRead(
+      new Request("http://localhost/api/v1/notifications/other/read", { method: "POST" }),
+      {
+        params: Promise.resolve({ id: "other" }),
+      },
+    );
+    expect(missingRes.status).toBe(404);
+
+    const readAllRes = await postReadAll(
+      new Request("http://localhost/api/v1/notifications/read-all", { method: "POST" }),
+      undefined,
+    );
+    expect(readAllRes.status).toBe(204);
+    expect(mockService.markAllNotificationsRead).toHaveBeenCalledWith(USER_A);
   });
 });

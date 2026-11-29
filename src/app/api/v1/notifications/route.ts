@@ -1,6 +1,6 @@
 import { requirePrincipal } from "@/lib/auth-context";
+import { getNotificationService } from "@/lib/container";
 import { jsonResponse, withRoute } from "@/lib/http";
-import { getNotificationsForUser } from "@/modules/notifications/service";
 
 export const dynamic = "force-dynamic";
 
@@ -12,6 +12,6 @@ export const dynamic = "force-dynamic";
  */
 export const GET = withRoute(async () => {
   const principal = await requirePrincipal();
-  const result = getNotificationsForUser(principal.userId);
+  const result = await getNotificationService().getNotificationsForUser(principal.userId);
   return jsonResponse(result);
 });

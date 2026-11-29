@@ -1,6 +1,6 @@
 import { requirePrincipal } from "@/lib/auth-context";
+import { getNotificationService } from "@/lib/container";
 import { jsonResponse, withRoute } from "@/lib/http";
-import { markAllNotificationsRead } from "@/modules/notifications/service";
 
 export const dynamic = "force-dynamic";
 
@@ -12,6 +12,6 @@ export const dynamic = "force-dynamic";
  */
 export const POST = withRoute(async () => {
   const principal = await requirePrincipal();
-  markAllNotificationsRead(principal.userId);
+  await getNotificationService().markAllNotificationsRead(principal.userId);
   return jsonResponse(null, 204);
 });

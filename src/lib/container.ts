@@ -50,6 +50,8 @@ import { PrismaSlotRepository } from "@/adapters/persistence/prisma/availability
 import { createOperationsRepository } from "@/adapters/persistence/prisma/operations-repositories";
 import { createDiscoveryRepository } from "@/adapters/persistence/prisma/discovery-repositories";
 import { createTasteGenomeAccountRepository } from "@/adapters/persistence/prisma/taste-genome-repositories";
+import { createNotificationRepository } from "@/adapters/persistence/prisma/notification-repositories";
+import { NotificationService } from "@/modules/notifications/service";
 
 /**
  * Composition root.
@@ -471,6 +473,16 @@ let mapsPort: MapsPort | undefined;
 export function getMapsPort(): MapsPort {
   mapsPort ??= createMapsAdapter();
   return mapsPort;
+}
+
+let notificationService: NotificationService | undefined;
+
+/** In-app notification inbox backed by PostgreSQL via Prisma. */
+export function getNotificationService(): NotificationService {
+  notificationService ??= new NotificationService({
+    repository: createNotificationRepository(prisma),
+  });
+  return notificationService;
 }
 
 export { env };

@@ -1,9 +1,9 @@
 import { z } from "zod";
 import { requirePrincipal } from "@/lib/auth-context";
 import { jsonResponse, parseJsonBody, withRoute } from "@/lib/http";
-import { getCheckoutService } from "@/lib/container";
+import { getCheckoutService, getNotificationService } from "@/lib/container";
+import { getLogger } from "@/lib/logger";
 import { enforceIpRateLimit } from "@/lib/rate-limit";
-import { emitNotification } from "@/modules/notifications/service";
 
 export const dynamic = "force-dynamic";
 
@@ -48,15 +48,21 @@ export const POST = withRoute<RouteContext>(async (request, { params }) => {
   // without polling or a separate webhook. The notification is best-effort:
   // a failure here must not roll back a confirmed booking.
   try {
-    emitNotification({
+    await getNotificationService().emitNotification({
       userId: principal.userId,
       type: "booking_confirmed",
       title: `Booking Confirmed: ${confirmation.experience.title}`,
       body: `Your reservation with ${confirmation.experience.hostName} is confirmed. Reference: ${confirmation.reference}.`,
       actionUrl: `/experiences/${slug}`,
     });
-  } catch {
-    // Non-fatal — the confirmation is already returned to the client.
+  } catch (error: unknown) {
+    getLogger().warn(
+      {
+        reference: confirmation.reference,
+        reason: error instanceof Error ? error.message : "unknown error",
+      },
+      "booking confirmation notification was not emitted",
+    );
   }
 
   return jsonResponse(confirmation);
