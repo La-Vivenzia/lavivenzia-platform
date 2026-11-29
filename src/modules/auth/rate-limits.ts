@@ -100,6 +100,24 @@ export const RATE_LIMITS = {
   viveniqPerIp: { limit: 60, windowMs: 15 * MINUTE },
 
   /**
+   * In-journey butler emails per client.
+   *
+   * Every accepted request sends a real email from our verified domain, so
+   * this is a reputation control as much as a cost one. A traveller asks a
+   * handful of times in an evening; a script is stopped well before it can
+   * make the sending domain look like a spammer's.
+   */
+  companionDispatchPerIp: { limit: 10, windowMs: HOUR },
+
+  /**
+   * In-journey "Curated Nearby" reads per client.
+   *
+   * No email and no model — two catalogue reads — so far looser than the
+   * dispatch above. The companion map asks once per act, plus a refresh.
+   */
+  companionNearbyPerIp: { limit: 60, windowMs: 15 * MINUTE },
+
+  /**
    * Itinerary generation and swap per client.
    *
    * No model and no database read, but each request is an exhaustive search
@@ -116,6 +134,28 @@ export const RATE_LIMITS = {
    * their mind a dozen times never meets it.
    */
   checkoutPerIp: { limit: 30, windowMs: 15 * MINUTE },
+
+  /** Saving a journey to My Curations per client. Cheap; bounds a script, not a person. */
+  curationSavePerIp: { limit: 60, windowMs: 15 * MINUTE },
+
+  /**
+   * Curated itinerary emails per client.
+   *
+   * Every one is a real email, and a guest may name any address, so this is as
+   * tight as the live butler's: no traveller saves ten journeys an hour, and a
+   * script cannot turn the endpoint into a mail cannon.
+   */
+  curationDispatchPerIp: { limit: 10, windowMs: HOUR },
+
+  /**
+   * Taste Genome calibration and telemetry per client.
+   *
+   * Unauthenticated writes into a capped in-memory store. The client batches
+   * telemetry every few seconds while a tab is visible, so a long browsing
+   * session sends perhaps a hundred batches; a script is stopped well before
+   * it can churn the session cap.
+   */
+  tasteGenomePerIp: { limit: 300, windowMs: 15 * MINUTE },
 
   /**
    * Media upload per host.

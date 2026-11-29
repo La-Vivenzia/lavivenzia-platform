@@ -11,6 +11,7 @@ import { OperationsService } from "@/modules/operations/service";
 import { DiscoveryService } from "@/modules/discovery/service";
 import { CopilotService } from "@/modules/copilot/service";
 import { VivenIQService } from "@/modules/viveniq/service";
+import { CompanionService } from "@/modules/companion/service";
 import { CheckoutService, resolveCheckoutMode } from "@/modules/booking/checkout";
 import { CheckoutOrdersService } from "@/modules/booking/checkout-orders";
 import { BookingCapacityEngine } from "@/modules/booking/capacity-engine";
@@ -26,11 +27,19 @@ import { HostVrlManager } from "@/modules/vrl/service";
 import { VrlPublicationWorker } from "@/modules/vrl/worker";
 import { DoorValidationService } from "@/modules/scanner/service";
 import { ValidationError } from "@/lib/errors";
+import { JourneyPassService } from "@/modules/booking/journey-pass";
+import type { BookingConfirmation, CheckoutMode } from "@/modules/booking/contract";
+import type { JourneyPass } from "@/modules/booking/journey-pass-contract";
+import { sendJourneyPassConfirmation } from "@/modules/booking/journey-pass-email";
+import { sendBookingConfirmation } from "@/modules/booking/booking-confirmation-email";
+import { TasteGenomeService } from "@/modules/taste-genome/service";
+import { findJourney, listCuratedJourneys, type Journey } from "@/modules/journeys/data";
+import { sendCuratedItinerary } from "@/modules/journeys/curated-itinerary-email";
 import { getLogger } from "@/lib/logger";
 import { AnthropicLlmAdapter } from "@/adapters/llm/anthropic";
 import { GeminiLlmAdapter, resolveGeminiApiKey } from "@/adapters/llm/gemini";
 import { RazorpayAdapter } from "@/adapters/payments/razorpay";
-import type { EmailPort } from "@/ports/email";
+import type { EmailPort, SendEmailResult } from "@/ports/email";
 import type { StoragePort } from "@/ports/storage";
 import type { MapsPort } from "@/ports/maps";
 import { createEmailAdapter } from "@/adapters/email";
@@ -57,6 +66,7 @@ import { PrismaBookingCapacityRepository } from "@/adapters/persistence/prisma/b
 import { PrismaCheckoutOrdersRepository } from "@/adapters/persistence/prisma/checkout-orders-repositories";
 import { createOperationsRepository } from "@/adapters/persistence/prisma/operations-repositories";
 import { createDiscoveryRepository } from "@/adapters/persistence/prisma/discovery-repositories";
+import { createTasteGenomeAccountRepository } from "@/adapters/persistence/prisma/taste-genome-repositories";
 
 /**
  * Composition root.
@@ -132,6 +142,23 @@ export function getUserProfileService(): UserProfileService {
   });
 
   return userProfileService;
+}
+
+let tasteGenomeService: TasteGenomeService | undefined;
+
+/**
+ * Taste Genome: guests in memory, signed-in patrons in
+ * `users.preferences.tasteGenome`. A failed account read or telemetry write
+ * degrades with a warning — personalisation is never a dependency.
+ */
+export function getTasteGenomeService(): TasteGenomeService {
+  tasteGenomeService ??= new TasteGenomeService({
+    accounts: createTasteGenomeAccountRepository(prisma),
+    now: () => new Date(),
+    warn: (message, reason) => getLogger().warn({ reason }, message),
+  });
+
+  return tasteGenomeService;
 }
 
 // ── Hosts and inventory ────────────────────────────────────────────────────
@@ -220,9 +247,11 @@ let discoveryService: DiscoveryService | undefined;
  * that could widen what the public site can see.
  */
 export function getDiscoveryService(): DiscoveryService {
-  // Offline fallback: see DISCOVERY_OFFLINE_FALLBACK in env.ts. Never implied
-  // in production — only an explicit flag turns it on there.
-  const offlineFallback = env.DISCOVERY_OFFLINE_FALLBACK ?? !isProduction;
+  // Offline fallback: see DISCOVERY_OFFLINE_FALLBACK in env.ts. On by default
+  // in every environment so a saturated connection pool degrades discovery to
+  // the in-memory catalogue instead of a 500; set the flag to `false` to make
+  // an outage surface as one.
+  const offlineFallback = env.DISCOVERY_OFFLINE_FALLBACK ?? true;
 
   discoveryService ??= new DiscoveryService({
     discovery: createDiscoveryRepository(prisma, (key) => getStorage().publicUrl(key), {
@@ -274,6 +303,7 @@ export function getVivenIQService(): VivenIQService {
     const geminiKey = resolveGeminiApiKey(env);
     vivenIQService = new VivenIQService({
       discovery: getDiscoveryService(),
+      journeys: listCuratedJourneys,
       llm: geminiKey ? new GeminiLlmAdapter({ apiKey: geminiKey }) : undefined,
       onLlmFailure: (reason) =>
         getLogger().warn({ reason }, "viveniq model reply failed; using deterministic reply"),
@@ -283,14 +313,60 @@ export function getVivenIQService(): VivenIQService {
   return vivenIQService;
 }
 
+let companionService: CompanionService | undefined;
+
+/**
+ * The in-journey live butler. Reads the published catalogue through discovery
+ * and delivers through the configured transactional email transport — Resend
+ * when `EMAIL_TRANSPORT=resend` and `RESEND_API_KEY` are set.
+ */
+export function getCompanionService(): CompanionService {
+  companionService ??= new CompanionService({
+    catalogue: getDiscoveryService(),
+    email: getEmailPort(),
+    appUrl: env.APP_URL,
+  });
+
+  return companionService;
+}
+
 let checkoutService: CheckoutService | undefined;
+let paymentGateway: RazorpayAdapter | null | undefined;
+
+/**
+ * The checkout mode and, in `razorpay_test`, the one gateway both checkouts
+ * share (ADR-0016, amended Phase 4).
+ *
+ * No keys means the zero-key demo simulation; an `rzp_test_` pair means hosted
+ * Razorpay test checkout. `resolveCheckoutMode` refuses live keys, so that
+ * misconfiguration fails here with a message naming the variable — never by
+ * charging someone — and the pages degrade it to a closed reserve button.
+ */
+function checkoutPayments(): { mode: CheckoutMode; gateway: RazorpayAdapter | null } {
+  const mode = resolveCheckoutMode(
+    {
+      configured: env.BOOKING_CHECKOUT,
+      isProduction,
+      razorpayKeyId: env.RAZORPAY_KEY_ID,
+      razorpayKeySecret: env.RAZORPAY_KEY_SECRET,
+    },
+    (message) => getLogger().warn({ component: "checkout" }, message),
+  );
+
+  paymentGateway ??=
+    mode === "razorpay_test"
+      ? new RazorpayAdapter({
+          keyId: env.RAZORPAY_KEY_ID,
+          keySecret: env.RAZORPAY_KEY_SECRET,
+          webhookSecret: env.RAZORPAY_WEBHOOK_SECRET,
+        })
+      : null;
+
+  return { mode, gateway: paymentGateway };
+}
 
 /**
  * Booking checkout (FR-09, ADR-0016).
- *
- * `resolveCheckoutMode` refuses live Razorpay keys and an incomplete key pair,
- * so a misconfiguration fails here, on the first checkout request, with a
- * message naming the variable — never by charging someone.
  *
  * The intent signing key is derived from SESSION_SECRET with a purpose label,
  * so a value signed for checkout can never be replayed as a session and the
@@ -299,12 +375,7 @@ let checkoutService: CheckoutService | undefined;
 export function getCheckoutService(): CheckoutService {
   if (checkoutService) return checkoutService;
 
-  const mode = resolveCheckoutMode({
-    configured: env.BOOKING_CHECKOUT,
-    isProduction,
-    razorpayKeyId: env.RAZORPAY_KEY_ID,
-    razorpayKeySecret: env.RAZORPAY_KEY_SECRET,
-  });
+  const { mode, gateway } = checkoutPayments();
 
   checkoutService = new CheckoutService({
     mode,
@@ -330,8 +401,8 @@ export function getCheckoutService(): CheckoutService {
       };
     },
     listBookableSlots: (experienceId) => getAvailabilityService().listBookable(experienceId),
-    gateway: mode === "razorpay_test" ? getRazorpayAdapter() : null,
-    razorpayKeyId: mode === "razorpay_test" ? (env.RAZORPAY_KEY_ID ?? null) : null,
+    gateway,
+    razorpayKeyId: gateway ? (env.RAZORPAY_KEY_ID ?? null) : null,
     signingKey: createHmac("sha256", env.SESSION_SECRET)
       .update("lv.booking-intent.v1")
       .digest("hex"),
@@ -408,6 +479,88 @@ export function getBookingCapacityEngine(): BookingCapacityEngine {
   });
 
   return bookingCapacityEngine;
+}
+
+let journeyPassService: JourneyPassService | undefined;
+
+/**
+ * Unified journey checkout and VIP pass. Follows the booking checkout mode —
+ * demo simulation with no keys, Razorpay test checkout with test keys, closed
+ * where checkout is. Each act's listing is re-read through discovery
+ * (PostgreSQL) at prepare and at issue, so the combined price is the live one.
+ *
+ * The QR and intent signing keys are derived from SESSION_SECRET with their own
+ * purpose labels, so neither can be replayed as the other or as a checkout
+ * intent.
+ */
+export function getJourneyPassService(): JourneyPassService {
+  if (journeyPassService) return journeyPassService;
+
+  const { mode, gateway } = checkoutPayments();
+
+  journeyPassService = new JourneyPassService({
+    mode,
+    findJourney,
+    findListing: async (slug) => {
+      const experience = await getDiscoveryService().getExperience(slug);
+      return {
+        slug: experience.slug,
+        title: experience.title,
+        basePriceMinor: experience.basePriceMinor,
+        currency: experience.currency,
+        pricingUnit: experience.pricingUnit,
+        minGuests: experience.minGuests,
+        maxGuests: experience.maxGuests,
+      };
+    },
+    gateway,
+    razorpayKeyId: gateway ? (env.RAZORPAY_KEY_ID ?? null) : null,
+    signingKey: createHmac("sha256", env.SESSION_SECRET).update("lv.journey-pass.v1").digest("hex"),
+    intentSigningKey: createHmac("sha256", env.SESSION_SECRET)
+      .update("lv.journey-pass-intent.v1")
+      .digest("hex"),
+  });
+
+  return journeyPassService;
+}
+
+/**
+ * The patron's experience booking confirmation email, sent through the configured
+ * transactional transport (LA-22). Delivery failures are the caller's to log;
+ * the reservation itself is already confirmed.
+ */
+export function sendBookingConfirmationEmail(
+  to: string,
+  confirmation: BookingConfirmation,
+  patronName?: string,
+): Promise<SendEmailResult> {
+  return sendBookingConfirmation(getEmailPort(), {
+    to,
+    confirmation,
+    appUrl: env.APP_URL,
+    patronName,
+  });
+}
+
+/**
+ * The patron's journey pass confirmation email, sent through the configured
+ * transactional transport. Delivery failures are the caller's to log; the pass
+ * itself is already issued.
+ */
+export function sendJourneyPassEmail(to: string, pass: JourneyPass): Promise<SendEmailResult> {
+  return sendJourneyPassConfirmation(getEmailPort(), { to, pass, appUrl: env.APP_URL });
+}
+
+/**
+ * The itinerary email for a journey saved to My Curations. Delivery failures
+ * are the caller's to log; the curation is already saved.
+ */
+export function sendCuratedItineraryEmail(
+  to: string,
+  journey: Journey,
+  partySize: number | null,
+): Promise<SendEmailResult> {
+  return sendCuratedItinerary(getEmailPort(), { to, journey, partySize, appUrl: env.APP_URL });
 }
 
 let mapsPort: MapsPort | undefined;

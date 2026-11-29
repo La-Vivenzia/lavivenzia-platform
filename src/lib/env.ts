@@ -66,9 +66,9 @@ const baseSchema = z.object({
    * Serve the Pune pilot catalogue from memory when PostgreSQL is unreachable,
    * so the homepage and copilot render without a database.
    *
-   * Unset means "on outside production, off in production". Set `true` only on
-   * a preview that runs with NODE_ENV=production and has no database; never on
-   * the real production deployment, where an outage must look like one.
+   * Unset means "on" in every environment, so pool saturation degrades to the
+   * in-memory catalogue rather than a 500. Set `false` where an outage must
+   * surface as one.
    */
   DISCOVERY_OFFLINE_FALLBACK: z
     .enum(["true", "false"])
@@ -92,10 +92,11 @@ const providerSchema = z.object({
   RAZORPAY_WEBHOOK_SECRET: z.string().optional(),
 
   /**
-   * How the booking panel completes checkout (ADR-0016): `off`, `demo` (no
-   * provider, no money) or `razorpay_test` (hosted checkout, test keys only).
-   * Unset means `demo` outside production and `off` in production. There is no
-   * live value: live checkout waits for persisted bookings.
+   * How the booking panel completes checkout (ADR-0016, amended Phase 4):
+   * `off`, `demo` (no provider, no money) or `razorpay_test` (hosted checkout,
+   * test keys only). Unset follows the keys: an `rzp_test_` pair opens test
+   * checkout, no keys means `demo` — in every environment. `rzp_live_` keys are
+   * refused: live checkout waits for persisted bookings.
    */
   BOOKING_CHECKOUT: z.enum(CHECKOUT_MODES).optional(),
 

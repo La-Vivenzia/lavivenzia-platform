@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 
+import { AuthProvider } from "@/components/auth/AuthContext";
 import { CopilotProvider } from "@/components/copilot/CopilotProvider";
 import { BottomNavigation } from "@/components/BottomNavigation";
 import { DesktopHeader } from "@/components/DesktopHeader";
@@ -20,9 +21,12 @@ import { MobileHeader } from "@/components/MobileHeader";
  * different navigations, two different logos, two different account controls,
  * on pages one tap apart.
  *
- * `pb-28 lg:pb-0` reserves room for the fixed mobile tab bar. Without it the
- * last element of every page sits underneath it, which is the kind of thing
- * that only shows up on a real phone.
+ * The room the fixed mobile tab bar needs is reserved by `Footer`, which is
+ * the last element on every page. Padding `main` as well left a ~7rem blank
+ * band between the content and the footer on phones.
+ *
+ * The Taste Genome modal is deliberately not mounted here: it belongs to the
+ * home page's first visit only, and must never open over a deep link.
  */
 export function SiteShell({
   signedIn,
@@ -36,20 +40,22 @@ export function SiteShell({
   readonly children: ReactNode;
 }) {
   return (
-    <CopilotProvider>
-      <div className="flex min-h-dvh flex-col">
-        <div className="lg:hidden">
-          <MobileHeader signedIn={signedIn} accountHref={accountHref} initials={initials} />
-        </div>
-        <div className="hidden lg:block">
-          <DesktopHeader signedIn={signedIn} accountHref={accountHref} initials={initials} />
-        </div>
+    <AuthProvider value={{ signedIn, accountHref, ...(initials ? { initials } : {}) }}>
+      <CopilotProvider>
+        <div className="flex min-h-dvh flex-col">
+          <div className="lg:hidden">
+            <MobileHeader signedIn={signedIn} accountHref={accountHref} initials={initials} />
+          </div>
+          <div className="hidden lg:block">
+            <DesktopHeader signedIn={signedIn} accountHref={accountHref} initials={initials} />
+          </div>
 
-        <main className="flex-1 pb-28 lg:pb-0">{children}</main>
+          <main className="flex-1">{children}</main>
 
-        <Footer />
-        <BottomNavigation accountHref={accountHref} />
-      </div>
-    </CopilotProvider>
+          <Footer />
+          <BottomNavigation accountHref={accountHref} />
+        </div>
+      </CopilotProvider>
+    </AuthProvider>
   );
 }

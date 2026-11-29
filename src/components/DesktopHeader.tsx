@@ -4,11 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 
-import { Radar } from "lucide-react";
-
-import { LiveMapTrigger } from "@/components/copilot/CopilotProvider";
 import { Logo } from "@/components/Logo";
-import { LiveDot } from "@/components/map/LiveDot";
 import { NotificationButton, ProfileButton } from "@/components/ProfileButton";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { desktopNav } from "@/data/content";
@@ -51,7 +47,7 @@ export function DesktopHeader({
     >
       <div className="mx-auto flex h-[86px] w-full max-w-[1440px] items-center gap-8 px-8 xl:px-12 3xl:max-w-[1680px]">
         <a href="#d-top" aria-label="La Vivenzia — home" className="-m-2 shrink-0 p-2">
-          <Logo className="h-[38px] max-w-[190px] xl:h-10 xl:max-w-[210px]" priority />
+          <Logo className="h-[25px] xl:h-[28px]" priority />
         </a>
 
         <nav aria-label="Primary" className="min-w-0 flex-1">
@@ -88,24 +84,29 @@ export function DesktopHeader({
         </nav>
 
         <div className="flex shrink-0 items-center gap-2">
-          {/* Icon-only until `xl`, where the label fits beside "Plan My Journey". */}
-          <LiveMapTrigger
-            aria-label="Open the live map tracker"
+          <Link
+            href="/viveniq"
             className={cn(
-              "inline-flex h-10 items-center gap-2 rounded-pill border border-line-strong px-3 text-[13.5px] font-medium whitespace-nowrap text-fg xl:px-4",
-              "transition-[background-color,transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]",
-              "hover:-translate-y-px hover:bg-surface-2 active:translate-y-0",
+              "hidden xl:inline-flex h-9 items-center justify-center rounded-pill bg-accent px-4 text-[13px] font-medium text-accent-fg",
+              "transition-[background-color,transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-px hover:bg-accent-ink",
             )}
           >
-            <span aria-hidden="true" className="relative">
-              <Radar className="h-[18px] w-[18px] text-accent-ink" strokeWidth={1.8} />
-              <LiveDot className="absolute -top-0.5 -right-1 ring-2 ring-bg" />
-            </span>
-            <span aria-hidden="true" className="hidden xl:inline">
-              Live Map
-            </span>
-          </LiveMapTrigger>
+            Curate With VivenIQ
+          </Link>
           <NotificationButton signedIn={signedIn} accountHref={accountHref} />
+          {!signedIn ? (
+            <Link
+              href="/join"
+              className={cn(
+                "xs:h-9 xs:px-4 rounded-pill hidden sm:grid h-8 shrink-0 place-items-center px-3.5",
+                "bg-accent text-accent-fg font-medium text-[12px] tracking-wide whitespace-nowrap",
+                "transition-[background-color,box-shadow,transform] duration-300",
+                "hover:bg-accent-ink hover:-translate-y-px",
+              )}
+            >
+              Join
+            </Link>
+          ) : null}
           <ProfileButton signedIn={signedIn} accountHref={accountHref} initials={initials} />
           <ThemeToggle className="ml-1" />
         </div>

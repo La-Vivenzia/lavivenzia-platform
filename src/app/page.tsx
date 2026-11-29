@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
-import { CopilotProvider } from "@/components/copilot/CopilotProvider";
+import { AuthProvider } from "@/components/auth/AuthContext";
 import { DesktopHome } from "@/components/DesktopHome";
 import { MobileHome } from "@/components/MobileHome";
+import { TasteCalibrationModal } from "@/components/onboarding/TasteCalibrationModal";
 import { getDiscoveryService } from "@/lib/container";
 import { getPrincipal } from "@/lib/auth-context";
 import { destinationForRoles } from "@/lib/destinations";
@@ -11,9 +12,10 @@ import {
   toDestinationCard,
   toExperienceCard,
   toHeroImage,
+  toHeroImages,
   toQuickAccess,
 } from "@/lib/home-content";
-import { listJourneys } from "@/modules/journeys/data";
+import { listCuratedJourneys } from "@/modules/journeys/data";
 import { filterTripsByRating, listTrips } from "@/modules/trips/data";
 
 export const metadata: Metadata = {
@@ -70,7 +72,9 @@ export default async function HomePage() {
   const stories = featured
     .map(toExperienceCard)
     .filter((card): card is NonNullable<typeof card> => card !== null)
-    .slice(0, 4);
+    .slice(0, 8);
+
+  const heroImages = toHeroImages(featured);
 
   const session = {
     signedIn: principal !== null,
@@ -80,15 +84,24 @@ export default async function HomePage() {
     popular,
     stories,
     quickAccess: toQuickAccess(categories),
-    heroImage: toHeroImage(featured),
-    journeys: listJourneys(),
+    heroImages,
+    heroImage: heroImages[0] ?? toHeroImage(featured),
+    journeys: listCuratedJourneys(),
     trips: filterTripsByRating(listTrips()),
   };
 
   return (
-    <CopilotProvider>
+    <AuthProvider
+      value={{
+        signedIn: session.signedIn,
+        accountHref: session.accountHref,
+        ...(session.initials ? { initials: session.initials } : {}),
+      }}
+    >
       <MobileHome {...session} />
       <DesktopHome {...session} />
-    </CopilotProvider>
+      {/* The only mount: first-visit onboarding belongs to the home page alone. */}
+      <TasteCalibrationModal />
+    </AuthProvider>
   );
 }

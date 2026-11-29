@@ -364,3 +364,44 @@ Advanced cloud architecture
       ↓
 Multi-region / global infrastructure
 ```
+
+## 16. Curation Layer & In-Journey Live Butler
+
+### Experience Curation Layer (`src/modules/discovery/curation.ts`)
+Experiences are enriched with structured editorial metadata beyond raw database venue records:
+- `curationTrack`: Categorical mood tracks (`CONNOISSEUR`, `ALFRESCO_SUNDOWNER`, `HIGH_OCTANE_NIGHTLIFE`, `MINDFUL_WELLNESS`, `ARTISANAL_FOCUS`).
+- `vipPerks`: Concrete platform perks ("Pay once, just show up", welcome pours, queue bypass, chef's table).
+- `curatorSecret`: Authentic insider tips and golden hour timings.
+- `timeSavedMinutes`: Quantified time-saving metric vs manual research.
+- `curatedPairing`: Specific culinary/cocktail pairings.
+
+Metadata is mapped by experience slug without requiring database schema migrations, ensuring zero downtime for catalogue editorial updates.
+
+### VivenIQ Editorial Concierge (`src/modules/viveniq/tracks.ts`)
+VivenIQ operates as an Aman/Michelin-caliber cultural curator. When answering broad experiential vibe requests (e.g., dining, drinks, nightlife), it groups recommendations into 3 distinct, contrasting curation tracks and integrates the traveller's saved Patron Taste Profile (e.g. prioritizing quiet artisanal atmospheres over high-decibel venues).
+
+### In-Journey Live Butler (`src/modules/companion/`)
+Proactive micro-curation engine designed for travelers with an active booking:
+- `CompanionService` performs geospatial proximity checks (< 2.5km) around the active venue and scores complementary next-stop gems based on activity pacing (e.g. relaxation/coffee following high-energy activities).
+- Dispatches transactional mobile-first luxury emails using `traveler.in-journey-companion` template via `EmailPort` (Resend).
+- Secured behind authenticated session and strict rate limiting (10 dispatches/hr/IP).
+
+
+## 17. Curated Experiences, VIP Pass & Companion Map
+
+Decision record: `docs/adr/0017-curated-journeys-unified-pass-and-companion-map.md`.
+
+- **Journeys** (`src/modules/journeys/data.ts`): two- or three-act arcs resolved from pilot listings by slug. `listJourneys()` is the featured four (home page); `listCuratedJourneys()` adds the signature collection. Invariants (act order, 15–30 min transitions, per-person pricing) are enforced at resolve time.
+- **VivenIQ experience mode** (`src/modules/viveniq/journeys.ts`): an occasion in the traveller's words (date, celebration, unwind, connoisseur, weekend) returns up to three whole journeys in `VivenIQReply.journeys`, alongside the single-venue picks. Deterministic; the model never selects or prices a journey.
+- **Unified journey pass** (`src/modules/booking/journey-pass.ts`, `POST /api/v1/journeys/:id/pass/checkout` then `POST /api/v1/journeys/:id/pass`): one combined checkout governed by the booking checkout mode (ADR-0016, amended 2026-11-14) — a zero-key demo simulation, or Razorpay test checkout whose HMAC-SHA256 payment signature is verified server-side against the order in a signed intent before the pass is issued. Each act is re-read through discovery (PostgreSQL) for live price and publication; the pass carries an `LV-XXXX` reference, a derived two-word secret host keyword (`src/modules/booking/keywords.ts`) and an HMAC-signed QR payload.
+- **Pass confirmation email** (`src/modules/booking/journey-pass-email.ts`, template `traveler.journey-pass-confirmation`): once a pass is issued, the route (act by act, with a directions link to each stored pin) and the secret keyword are emailed to the signed-in account's own address. Sent with `after()` from `next/server`, so it never delays or fails the booking; one retry on a retryable provider error, then logged by reference (never the keyword). Not a durable queue — a crash after the response loses the email; the pass on screen remains authoritative.
+- **Journey page** (`/journeys/[id]`): arc, act cards, reserve panel, Digital VIP Passcard and the companion map. Once booked, the pass offers "Begin Evening Journey" (`onStartJourney`), which opens the companion map in navigating mode; below `lg` a fixed action bar keeps it in reach.
+- **Companion map** (`src/components/map/LiveMapTracker.tsx` with `stops`): live route to the active act, faint legs ahead, act status badges, chapter name and per-leg progress, arrival (80 m) then departure (150 m) advancement, multi-stop Google Maps fallback. Within 250 m (`KEYWORD_REVEAL_RADIUS_METRES`) of the active act a banner raises the secret keyword. For a booked journey, "Curated Nearby" opens `ButlerDetoursDrawer`, which reads `GET /api/v1/companion/nearby` (signed-in, `companionNearbyPerIp`, no email) and can send the same note via `POST /api/v1/companion/dispatch`. Pure logic lives in `live-map-tracking.ts`.
+
+## 18. Taste Genome & Account Anchoring
+
+- **Permanent taste, not mood** (`src/modules/taste-genome/types.ts`): onboarding asks four questions — dietary philosophy, bar palate (multi-select), seating, acoustic comfort. An evening's mood is asked in the moment by search, VivenIQ and the copilot, and is never stored as identity. Option keys are stored and never renamed.
+- **Track affinity** (`service.ts`, `repository.ts`): calibration derives a normalised weight vector over the five curation tracks (§16); browsing telemetry (`src/lib/telemetry.ts` → `POST /api/v1/taste-genome/telemetry`) nudges it. A ranking hint only — dietary philosophy orders results, it never claims a venue can cater for it (CLAUDE.md §7).
+- **Where a genome lives**: a guest's in the capped in-memory session store, keyed by the httpOnly `lv_guest` cookie (lost on restart). A signed-in patron's in `users.preferences.tasteGenome` (versioned JSON, parsed defensively on read), with the session store as a write-through cache. Both writers to `preferences` — the genome and the profile screen — merge their own keys with `jsonb ||`; neither replaces the column.
+- **Failure policy**: an account read failure serves the default; a telemetry write failure is logged and dropped. A calibration write for an account must succeed, because the patron is told it was saved.
+- **Anchoring** (`POST /api/v1/taste-genome/anchor`, `…/anchor/verify`): a guest seals their genome to an account with name + email. Step one creates a passwordless traveller if needed (`AuthService.requestTravellerAccessOtp`) and emails the standard login code — always 202, nothing written to any profile. Step two verifies the code through `verifyLoginOtp`, issues a real session, then writes the genome (from the submitted answers, plus any guest browsing history) and fills the account name only if blank. Ownership of the mailbox is proven before anything is written; typing someone else's address only sends them a code.

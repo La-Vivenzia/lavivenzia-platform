@@ -2,53 +2,85 @@
 
 import "leaflet/dist/leaflet.css";
 
-import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
-import type { Map as LeafletMap, Marker, Polyline, TileLayer } from "leaflet";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from "react";
+import type * as Leaflet from "leaflet";
+import type { DivIcon, Map as LeafletMap, Marker, Polyline, TileLayer } from "leaflet";
 import {
   ArrowLeft,
+  CarFront,
   Footprints,
+  KeyRound,
   LocateFixed,
   Navigation,
   PartyPopper,
-  Pause,
-  Play,
+  SkipForward,
 } from "lucide-react";
 
 import { Alert, Skeleton } from "@/components/ui/feedback";
+import { api } from "@/lib/api-client";
 import { cn } from "@/lib/cn";
+import { chapterNumeral } from "@/modules/booking/journey-chapters";
 import {
+  JOURNEY_START,
   MAP_TILES,
   OFF_ROUTE_METRES,
-  SIMULATION_METRES_PER_TICK,
-  SIMULATION_TICK_MS,
+  STOP_ARRIVAL_RADIUS_METRES,
+  STOP_STATUS_LABELS,
+  advanceJourney,
+  bearingDegrees,
+  fetchJourneyLegs,
   fetchWalkingRoute,
   formatDistance,
   formatEta,
-  googleMapsWalkingUrl,
   hasArrived,
   haversineMetres,
+  isKeywordRevealed,
   isOffRoute,
-  pointAlongRoute,
+  legFraction,
   remainingMetres,
-  routeLengthMetres,
-  walkingEtaSeconds,
+  skipToNextStop,
+  stopStatus,
+  travelEtaSeconds,
+  travelModeFor,
+  type JourneyProgress,
+  type JourneyStop,
   type LatLng,
+  type StopStatus,
   type WalkingRoute,
 } from "@/components/map/live-map-tracking";
 
 /**
- * Live map tracker — a full-bleed map from the traveller to one venue, with a
- * floating HUD of distance and walking time that updates as they move.
+ * Live map tracker — a full-bleed map from the traveller to one venue, or
+ * through every act of a curated journey, with a floating HUD of distance and
+ * travel time that updates as they move.
  *
- * The destination is the listing's stored coordinates; nothing on screen is
+ * Two modes, one component:
+ *
+ * - **Single destination** (`destination`): the copilot's "take me there".
+ * - **Journey** (`stops`): the companion map. Act pins carry status badges,
+ *   the active act is routed live from the traveller, the legs still ahead
+ *   are drawn faintly, and the act advances on arrival-then-departure — or by
+ *   hand. Within `KEYWORD_REVEAL_RADIUS_METRES` of the active act a banner
+ *   raises the pass's secret keyword, and a booked traveller can open the
+ *   live butler's "Curated Nearby" detours for the act they are at.
+ *
+ * Every destination is a listing's stored coordinates; nothing on screen is
  * generated (CLAUDE.md §7). Each external dependency degrades on its own:
  *
- * - **Location** off or unavailable: the copilot's chosen starting point stands
- *   in, and the HUD says the position is approximate.
+ * - **Location** off or unavailable: the chosen starting point stands in, and
+ *   the HUD says the position is approximate.
  * - **Routing** (OSRM) slow or down: a dashed straight line, and the HUD says
  *   the distance is as the crow flies.
  * - **Tiles** failing: a notice over the map; the HUD keeps working.
- * - **Leaflet** failing to load: an error with the Google Maps link.
+ * - **Leaflet** failing to load: an error with a retry notice.
  *
  * Leaflet touches `window` at import, so it is loaded inside an effect. The
  * caller should also load this component with `next/dynamic` and `ssr: false`
@@ -57,17 +89,24 @@ import {
 
 type GpsStatus = "locating" | "live" | "denied" | "unavailable" | "unsupported";
 type MapStatus = "loading" | "ready" | "error";
+type LeafletModule = typeof Leaflet;
 
 interface Layers {
+  readonly L: LeafletModule;
   readonly map: LeafletMap;
   readonly tiles: TileLayer;
   readonly you: Marker;
   readonly route: Polyline;
   readonly casing: Polyline;
+  readonly ahead: Polyline;
+  readonly stops: readonly Marker[];
 }
 
 /** Don't hammer the public routing server while someone wanders off-route. */
 const REROUTE_COOLDOWN_MS = 15_000;
+
+/** Below this, a GPS heading is noise from standing still. */
+const MIN_HEADING_SPEED_MPS = 0.5;
 
 const GPS_NOTES: Partial<Record<GpsStatus, string>> = {
   locating: "Finding your location…",
@@ -76,25 +115,100 @@ const GPS_NOTES: Partial<Record<GpsStatus, string>> = {
   unsupported: "This browser can't share a location — starting from your chosen spot.",
 };
 
-export function LiveMapTracker({
-  destination,
-  destinationLabel,
-  fallbackOrigin,
-  onClose,
-  closeLabel = "Back to suggestions",
-  allowSimulation = process.env.NODE_ENV !== "production",
-}: {
-  readonly destination: LatLng;
-  readonly destinationLabel: string;
+const escapeHtml = (text: string) =>
+  text.replace(
+    /[&<>"']/g,
+    (char) =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char] ?? char,
+  );
+
+const COMPASS_HTML =
+  '<span class="lv-map-compass lv-map-compass--still">' +
+  '<span class="lv-map-compass__halo"></span>' +
+  '<span class="lv-map-compass__body"><span class="lv-map-compass__needle"></span></span>' +
+  '<span class="lv-map-compass__label">You (VIP Traveler)</span>' +
+  "</span>";
+
+function stopIcon(L: LeafletModule, stop: JourneyStop, index: number, status: StopStatus): DivIcon {
+  return L.divIcon({
+    className: "",
+    html:
+      `<span class="lv-map-stop lv-map-stop--${status}">` +
+      `<span class="lv-map-stop__pin">${index + 1}</span>` +
+      `<span class="lv-map-stop__label">Act ${index + 1} · ${escapeHtml(stop.role)}</span>` +
+      "</span>",
+    iconSize: [40, 60],
+    iconAnchor: [20, 19],
+  });
+}
+
+function cleanDestinationLabel(label: string): string {
+  const colonIndex = label.indexOf(":");
+  return colonIndex !== -1 ? label.slice(0, colonIndex).trim() : label;
+}
+
+interface CommonProps {
   /** Where the traveller said they are — used until (or unless) GPS answers. */
-  readonly fallbackOrigin: LatLng;
+  readonly fallbackOrigin?: LatLng | null;
   readonly onClose: () => void;
   /** The back button's accessible name — where closing the map takes you. */
   readonly closeLabel?: string;
-  /** Shows the walk simulator. Defaults to development builds only. */
+  /** Shows the walk simulator. Kept for backwards compatibility. */
   readonly allowSimulation?: boolean;
-}) {
+}
+
+interface SingleDestinationProps extends CommonProps {
+  readonly destination: LatLng;
+  readonly destinationLabel: string;
+  readonly stops?: undefined;
+  readonly journeyTitle?: undefined;
+  readonly secretKeyword?: undefined;
+  readonly navigating?: undefined;
+  readonly butlerDetours?: undefined;
+}
+
+interface JourneyProps extends CommonProps {
+  /** At least one stop, in act order. Keep the array stable between renders. */
+  readonly stops: readonly JourneyStop[];
+  readonly journeyTitle?: string;
+  /** Raised in a banner near each act so the traveller has it at the door. */
+  readonly secretKeyword?: string;
+  /**
+   * The evening has begun from the pass: the top bar says so. Navigation
+   * itself is the same either way.
+   */
+  readonly navigating?: boolean;
+  /** Offers the live butler's curated detours for stops that carry a slug. */
+  readonly butlerDetours?: boolean;
+  readonly destination?: undefined;
+  readonly destinationLabel?: undefined;
+}
+
+export function LiveMapTracker(props: SingleDestinationProps | JourneyProps) {
+  const {
+    fallbackOrigin,
+    onClose,
+    closeLabel = "Back to suggestions",
+    allowSimulation: _allowSimulation,
+  } = props;
+  const journeyMode = props.stops !== undefined;
   const titleId = useId();
+
+  const singleDestination = props.destination;
+  const singleLabel = props.destinationLabel;
+  const journeyStops = props.stops;
+  const stops = useMemo<readonly JourneyStop[]>(
+    () =>
+      journeyStops ?? [
+        {
+          name: singleLabel ?? "",
+          role: "Destination",
+          coordinates: singleDestination!,
+          address: "",
+        },
+      ],
+    [journeyStops, singleLabel, singleDestination],
+  );
 
   const rootRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<HTMLDivElement>(null);
@@ -102,22 +216,61 @@ export function LiveMapTracker({
   const closeRef = useRef<HTMLButtonElement>(null);
   const layersRef = useRef<Layers | null>(null);
   const lastRerouteRef = useRef(0);
+  const lastFixRef = useRef<LatLng | null>(null);
+
+  const initialDestination = journeyMode
+    ? (stops[0]?.coordinates ?? singleDestination!)
+    : singleDestination!;
 
   const [mapStatus, setMapStatus] = useState<MapStatus>("loading");
   const [tilesFailing, setTilesFailing] = useState(false);
   const [gpsStatus, setGpsStatus] = useState<GpsStatus>("locating");
   const [gpsPosition, setGpsPosition] = useState<LatLng | null>(null);
-  const [routeFrom, setRouteFrom] = useState<LatLng>(fallbackOrigin);
+  const [gpsHeading, setGpsHeading] = useState<number | null>(null);
+  const [routeFrom, setRouteFrom] = useState<LatLng>(fallbackOrigin ?? initialDestination);
   const [route, setRoute] = useState<WalkingRoute | null>(null);
+  const [legs, setLegs] = useState<readonly WalkingRoute[] | null>(null);
+  const [progress, setProgress] = useState<JourneyProgress>(JOURNEY_START);
   const [follow, setFollow] = useState(true);
-  const [simulating, setSimulating] = useState(false);
-  const [simMetres, setSimMetres] = useState(0);
+  /** The longest distance seen on the current leg — the progress bar's 0%. */
+  const [leg, setLeg] = useState<{ readonly index: number; readonly metres: number }>({
+    index: -1,
+    metres: 0,
+  });
 
-  const simPosition = simulating && route ? pointAlongRoute(route.points, simMetres) : null;
-  const position = simPosition ?? gpsPosition ?? fallbackOrigin;
-  const approximate = !simPosition && !gpsPosition;
-  const arrived = hasArrived(position, destination);
+  const activeIndex = journeyMode ? progress.activeIndex : 0;
+  const activeStop = stops[activeIndex]!;
+  const destination = journeyMode ? activeStop.coordinates : singleDestination!;
+  const destinationLabel = activeStop.name;
+  const displayDestinationLabel = cleanDestinationLabel(destinationLabel);
+
+  const position = gpsPosition ?? fallbackOrigin ?? destination;
+  const arrived = journeyMode
+    ? progress.arrived || hasArrived(position, destination, STOP_ARRIVAL_RADIUS_METRES)
+    : hasArrived(position, destination);
   const metresLeft = arrived ? 0 : remainingMetres(position, route, destination);
+
+  // React's pattern for state derived from a changing input, adjusted while
+  // rendering: a new act, or a longer route than seen, resets the leg's 0%.
+  if (journeyMode && route && !arrived && (leg.index !== activeIndex || metresLeft > leg.metres)) {
+    setLeg({ index: activeIndex, metres: metresLeft });
+  }
+  const legDone = arrived ? 1 : leg.index === activeIndex ? legFraction(metresLeft, leg.metres) : 0;
+  const travelMode = journeyMode
+    ? travelModeFor(route?.distanceMetres ?? haversineMetres(position, destination))
+    : "walking";
+
+  const heading = gpsHeading;
+
+  // Automatically trigger check-in and zone companion recommendations upon arrival (LA-22)
+  useEffect(() => {
+    if (!journeyMode || !arrived || !activeStop?.slug) return;
+    api
+      .post(`/api/v1/experiences/${encodeURIComponent(activeStop.slug)}/check-in`, {})
+      .catch(() => {
+        // Non-fatal if guest, offline, or rate-limited
+      });
+  }, [journeyMode, arrived, activeStop?.slug]);
 
   /* ---------------------------------------------------------------- map */
 
@@ -128,7 +281,7 @@ export function LiveMapTracker({
     (async () => {
       try {
         const mod = await import("leaflet");
-        const L = (mod as unknown as { default?: typeof mod }).default ?? mod;
+        const L = (mod as unknown as { default?: LeafletModule }).default ?? mod;
         if (cancelled || !mapRef.current) return;
 
         const map = L.map(mapRef.current, { zoomControl: false, attributionControl: true });
@@ -150,6 +303,16 @@ export function LiveMapTracker({
           setTilesFailing(false);
         });
 
+        // The legs still ahead: faint and dashed, beneath the live route.
+        const ahead = L.polyline([], {
+          className: "lv-map-route-ahead",
+          weight: 3,
+          opacity: 0.7,
+          dashArray: "4 8",
+          lineCap: "round",
+          lineJoin: "round",
+          interactive: false,
+        }).addTo(map);
         const casing = L.polyline([], {
           className: "lv-map-route-casing",
           weight: 9,
@@ -166,24 +329,36 @@ export function LiveMapTracker({
           interactive: false,
         }).addTo(map);
 
-        L.marker([destination.lat, destination.lng], {
-          icon: L.divIcon({
-            className: "",
-            html: '<span class="lv-map-venue"></span>',
-            iconSize: [34, 34],
-            iconAnchor: [17, 34],
-          }),
-          title: destinationLabel,
-          alt: destinationLabel,
-          keyboard: false,
-        }).addTo(map);
+        const stopMarkers = journeyMode
+          ? stops.map((stop, index) =>
+              L.marker([stop.coordinates.lat, stop.coordinates.lng], {
+                icon: stopIcon(L, stop, index, stopStatus(index, 0)),
+                title: `Act ${index + 1}: ${stop.name}`,
+                alt: `Act ${index + 1}: ${stop.name}`,
+                keyboard: false,
+              }).addTo(map),
+            )
+          : [
+              L.marker([destination.lat, destination.lng], {
+                icon: L.divIcon({
+                  className: "",
+                  html: '<span class="lv-map-venue"></span>',
+                  iconSize: [34, 34],
+                  iconAnchor: [17, 34],
+                }),
+                title: destinationLabel,
+                alt: destinationLabel,
+                keyboard: false,
+              }).addTo(map),
+            ];
 
-        const you = L.marker([fallbackOrigin.lat, fallbackOrigin.lng], {
+        const originPoint = fallbackOrigin ?? destination;
+        const you = L.marker([originPoint.lat, originPoint.lng], {
           icon: L.divIcon({
             className: "",
-            html: '<span class="lv-map-you"><span class="lv-map-you__pulse"></span><span class="lv-map-you__dot"></span></span>',
-            iconSize: [22, 22],
-            iconAnchor: [11, 11],
+            html: COMPASS_HTML,
+            iconSize: [44, 44],
+            iconAnchor: [22, 22],
           }),
           title: "You",
           alt: "Your position",
@@ -193,15 +368,17 @@ export function LiveMapTracker({
 
         map.fitBounds(
           L.latLngBounds([
-            [fallbackOrigin.lat, fallbackOrigin.lng],
-            [destination.lat, destination.lng],
+            [originPoint.lat, originPoint.lng],
+            ...stops.map(
+              (stop) => [stop.coordinates.lat, stop.coordinates.lng] as [number, number],
+            ),
           ]),
           { padding: [48, 48], maxZoom: 17 },
         );
         // A drag means the traveller wants to look around; stop following.
         map.on("dragstart", () => setFollow(false));
 
-        layersRef.current = { map, tiles, you, route, casing };
+        layersRef.current = { L, map, tiles, you, route, casing, ahead, stops: stopMarkers };
         setMapStatus("ready");
       } catch {
         if (!cancelled) setMapStatus("error");
@@ -227,7 +404,21 @@ export function LiveMapTracker({
     }
     const watch = navigator.geolocation.watchPosition(
       (fix) => {
-        setGpsPosition({ lat: fix.coords.latitude, lng: fix.coords.longitude });
+        const next = { lat: fix.coords.latitude, lng: fix.coords.longitude };
+        const { heading: reported, speed } = fix.coords;
+        const previous = lastFixRef.current;
+        if (
+          reported !== null &&
+          Number.isFinite(reported) &&
+          (speed ?? 0) >= MIN_HEADING_SPEED_MPS
+        ) {
+          setGpsHeading(reported);
+        } else if (previous && haversineMetres(previous, next) >= 5) {
+          // No compass from the device: infer the heading from the last move.
+          setGpsHeading(bearingDegrees(previous, next));
+        }
+        lastFixRef.current = next;
+        setGpsPosition(next);
         setGpsStatus("live");
       },
       (error) => {
@@ -242,14 +433,14 @@ export function LiveMapTracker({
   // including the first fix, when the route was drawn from the assumed start —
   // or when the last attempt fell back to a straight line.
   useEffect(() => {
-    if (!gpsPosition || !route || simulating) return;
+    if (!gpsPosition || !route) return;
     if (haversineMetres(gpsPosition, routeFrom) < OFF_ROUTE_METRES) return;
     if (route.source === "road" && !isOffRoute(gpsPosition, route)) return;
     const now = Date.now();
     if (now - lastRerouteRef.current < REROUTE_COOLDOWN_MS) return;
     lastRerouteRef.current = now;
     setRouteFrom(gpsPosition);
-  }, [gpsPosition, route, routeFrom, simulating]);
+  }, [gpsPosition, route, routeFrom]);
 
   /* --------------------------------------------------------------- route */
 
@@ -263,28 +454,45 @@ export function LiveMapTracker({
     return () => controller.abort();
   }, [routeFrom, destination]);
 
-  /* ---------------------------------------------------------- simulation */
-
-  // The simulator walks the drawn route and parks at its end, so the arrival
-  // state stays on screen until the tester stops it.
-  const simLength = route ? routeLengthMetres(route.points) : 0;
-  const simWalking = simulating && simMetres < simLength;
+  // The legs between acts do not move, so they are fetched once.
   useEffect(() => {
-    if (!simWalking) return;
-    const timer = window.setInterval(() => {
-      setSimMetres((metres) => Math.min(metres + SIMULATION_METRES_PER_TICK, simLength));
-    }, SIMULATION_TICK_MS);
-    return () => window.clearInterval(timer);
-  }, [simWalking, simLength]);
+    if (!journeyMode || stops.length < 2) return;
+    const controller = new AbortController();
+    fetchJourneyLegs(stops, { signal: controller.signal })
+      .then(setLegs)
+      .catch(() => {
+        // Unmounted or superseded.
+      });
+    return () => controller.abort();
+  }, [journeyMode, stops]);
 
-  function toggleSimulation() {
-    if (simulating) {
-      setSimulating(false);
-      return;
-    }
-    setSimMetres(0);
+  /* ------------------------------------------------------------ journey */
+
+  const moveTo = useCallback((next: JourneyProgress, from: LatLng) => {
+    setProgress(next);
+    setRoute(null);
+    setRouteFrom(from);
     setFollow(true);
-    setSimulating(true);
+  }, []);
+
+  const { lat, lng } = position;
+
+  // Arrival marks the act reached; leaving it afterwards moves to the next.
+  useEffect(() => {
+    if (!journeyMode) return;
+    const next = advanceJourney(progress, { lat, lng }, stops);
+    if (next === progress) return;
+    if (next.activeIndex !== progress.activeIndex) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- progress follows the external position stream
+      moveTo(next, { lat, lng });
+    } else {
+      setProgress(next);
+    }
+  }, [journeyMode, lat, lng, stops, progress, moveTo]);
+
+  function goToNextAct() {
+    const next = skipToNextStop(progress, stops);
+    if (next !== progress) moveTo(next, position);
   }
 
   /* ------------------------------------------------------- draw & follow */
@@ -319,13 +527,42 @@ export function LiveMapTracker({
     layers.casing.setLatLngs(route?.source === "road" ? points : []);
   }, [route, mapStatus]);
 
-  const { lat, lng } = position;
+  // Leg k joins act k to act k + 1; draw only those still ahead.
+  useEffect(() => {
+    const layers = layersRef.current;
+    if (!layers || !journeyMode) return;
+    const ahead = (legs ?? []).slice(activeIndex);
+    layers.ahead.setLatLngs(
+      ahead.map((leg) => leg.points.map((p) => [p.lat, p.lng] as [number, number])),
+    );
+  }, [legs, activeIndex, journeyMode, mapStatus]);
+
+  useEffect(() => {
+    const layers = layersRef.current;
+    if (!layers || !journeyMode) return;
+    layers.stops.forEach((marker, index) => {
+      const status = stopStatus(index, activeIndex);
+      marker.setIcon(stopIcon(layers.L, stops[index]!, index, status));
+      marker.setZIndexOffset(status === "active" ? 500 : 0);
+    });
+  }, [activeIndex, journeyMode, stops, mapStatus]);
+
   useEffect(() => {
     const layers = layersRef.current;
     if (!layers) return;
     layers.you.setLatLng([lat, lng]);
     if (follow) fitView({ lat, lng }, true);
   }, [lat, lng, follow, fitView, mapStatus]);
+
+  // The needle turns with the heading; with none, the compass shows a star.
+  useEffect(() => {
+    const compass = layersRef.current?.you
+      .getElement()
+      ?.querySelector<HTMLElement>(".lv-map-compass");
+    if (!compass) return;
+    compass.classList.toggle("lv-map-compass--still", heading === null);
+    if (heading !== null) compass.style.setProperty("--lv-heading", `${heading.toFixed(0)}deg`);
+  }, [heading, mapStatus]);
 
   function recenter() {
     setFollow(true);
@@ -341,7 +578,7 @@ export function LiveMapTracker({
   }, []);
 
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    // The copilot drawer behind has its own Escape and focus trap; keep ours local.
+    // A drawer behind may have its own Escape and focus trap; keep ours local.
     event.stopPropagation();
     if (event.key === "Escape") {
       onClose();
@@ -365,15 +602,23 @@ export function LiveMapTracker({
 
   /* -------------------------------------------------------------- render */
 
-  const mapsUrl = googleMapsWalkingUrl(destination, approximate ? null : position);
-  const statusLabel = simulating
-    ? "Simulating walk"
-    : gpsStatus === "live"
-      ? "Live GPS"
-      : gpsStatus === "locating"
-        ? "Locating"
-        : "Approximate";
-  const note = simulating || gpsStatus === "live" ? null : GPS_NOTES[gpsStatus];
+  const statusLabel =
+    gpsStatus === "live" ? "Live GPS" : gpsStatus === "locating" ? "Locating" : "Approximate";
+  const note = gpsStatus === "live" ? null : GPS_NOTES[gpsStatus];
+  const etaLabel = formatEta(travelEtaSeconds(metresLeft, travelMode));
+  const distanceKmLabel = `${(Math.max(0, metresLeft) / 1000).toFixed(1)} km`;
+  const modeLabel = travelMode === "driving" ? "by cab" : "walking";
+  const ModeIcon = travelMode === "driving" ? CarFront : Footprints;
+  const isLastAct = activeIndex >= stops.length - 1;
+  const actsAhead = (legs ?? []).slice(activeIndex);
+  const journeyMetresLeft =
+    metresLeft + actsAhead.reduce((sum, ahead) => sum + ahead.distanceMetres, 0);
+  const numeral = chapterNumeral(activeIndex);
+  const showKeyword =
+    journeyMode &&
+    !!props.secretKeyword &&
+    mapStatus !== "error" &&
+    isKeywordRevealed(position, destination, arrived);
 
   return (
     <div
@@ -387,8 +632,12 @@ export function LiveMapTracker({
       <div
         ref={mapRef}
         role="region"
-        aria-label={`Map to ${destinationLabel}`}
-        className="lv-map absolute inset-0"
+        aria-label={
+          journeyMode
+            ? `Map of ${props.journeyTitle ?? "your journey"}`
+            : `Map to ${displayDestinationLabel}`
+        }
+        className="lv-map absolute inset-0 isolate"
       />
 
       {mapStatus === "loading" ? (
@@ -413,19 +662,23 @@ export function LiveMapTracker({
             aria-hidden="true"
             className={cn(
               "h-2 w-2 rounded-full",
-              gpsStatus === "live" || simulating
-                ? "bg-success motion-safe:animate-pulse"
-                : "bg-fg-subtle",
+              gpsStatus === "live" ? "bg-success motion-safe:animate-pulse" : "bg-fg-subtle",
             )}
           />
           {statusLabel}
         </span>
+        {journeyMode && props.navigating ? (
+          <span className="pointer-events-auto mt-1.5 inline-flex h-8 items-center gap-1.5 rounded-pill border border-accent/50 bg-panel px-3 text-[12px] font-medium text-panel-fg shadow-card">
+            <Navigation className="h-3.5 w-3.5 text-accent" strokeWidth={1.8} aria-hidden="true" />
+            Evening Journey · Chapter {numeral}
+          </span>
+        ) : null}
       </div>
 
       {tilesFailing ? (
         <div className="absolute inset-x-3 top-20 mx-auto max-w-xl">
           <Alert tone="warning">
-            Map images aren&rsquo;t loading. Distance and walking time below are still live.
+            Map images aren&rsquo;t loading. Distance and travel time below are still live.
           </Alert>
         </div>
       ) : null}
@@ -433,120 +686,183 @@ export function LiveMapTracker({
       {/* HUD */}
       <div
         ref={hudRef}
-        className="absolute inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] mx-auto max-w-xl rounded-card border border-line bg-surface p-4 shadow-editorial lg:p-5"
+        className="absolute inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] mx-auto flex max-w-xl flex-col gap-1.5"
       >
-        <p className="eyebrow text-[10.5px] text-fg-subtle">Live tracking</p>
-        <h2
-          id={titleId}
-          className="mt-1 line-clamp-1 font-display text-[17px] leading-snug text-heading"
-        >
-          {destinationLabel}
-        </h2>
-
-        {mapStatus === "error" ? (
-          <div className="mt-3">
-            <Alert tone="danger" title="The map couldn't load">
-              Open the route in Google Maps instead.
-            </Alert>
-          </div>
-        ) : arrived ? (
-          <p
+        {showKeyword ? (
+          <div
             role="status"
-            className="mt-3 flex items-center gap-2 text-[15px] font-medium text-heading"
+            className="lv-gold-glow lv-gold-glow--card flex items-start gap-3 bg-panel px-4 py-3 text-panel-fg"
           >
-            <PartyPopper className="h-5 w-5 text-accent-ink" strokeWidth={1.8} aria-hidden="true" />
-            You&rsquo;ve arrived
-          </p>
-        ) : (
-          <div className="mt-3 flex items-end gap-5">
-            <div>
-              <div className="font-display text-[26px] leading-none text-heading tabular-nums">
-                {route ? formatDistance(metresLeft) : <Skeleton className="h-6 w-16" />}
-              </div>
-              <p className="mt-1.5 text-[11.5px] text-fg-muted">
-                {route?.source === "straight" ? "as the crow flies" : "to go"}
+            <KeyRound
+              className="mt-0.5 h-5 w-5 shrink-0 text-accent"
+              strokeWidth={1.8}
+              aria-hidden="true"
+            />
+            <p className="text-[13.5px] leading-snug">
+              <span className="text-panel-fg/85">You have arrived. State discreet keyword: </span>
+              <span className="font-display text-[16px] tracking-[0.12em] text-accent">
+                {props.secretKeyword}
+              </span>
+            </p>
+          </div>
+        ) : null}
+
+        <div className="rounded-card border border-line bg-surface px-3.5 py-2.5 shadow-editorial sm:px-4 sm:py-3">
+          {journeyMode ? (
+            <div className="flex items-baseline justify-between gap-3">
+              <p className="eyebrow text-[10px] text-fg-subtle">
+                Chapter {numeral} · {activeStop.role}
+              </p>
+              <p className="text-[11px] text-fg-muted tabular-nums">
+                Leg {activeIndex + 1} of {stops.length}
               </p>
             </div>
-            <div>
-              <div className="flex items-center gap-1.5 font-display text-[26px] leading-none text-heading tabular-nums">
-                <Footprints
-                  className="h-5 w-5 text-accent-ink"
+          ) : null}
+          <h2
+            id={titleId}
+            className={cn(
+              "line-clamp-1 font-display text-[15px] leading-tight text-heading",
+              journeyMode ? "mt-0.5" : "",
+            )}
+          >
+            {displayDestinationLabel}
+          </h2>
+
+          {journeyMode ? (
+            <div
+              role="progressbar"
+              aria-label={`Leg ${activeIndex + 1} of ${stops.length}`}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={Math.round(legDone * 100)}
+              className="mt-2 h-1 overflow-hidden rounded-pill bg-surface-3"
+            >
+              <div
+                className="h-full rounded-pill bg-accent transition-[width] duration-500"
+                style={{ width: `${Math.round(legDone * 100)}%` }}
+              />
+            </div>
+          ) : null}
+
+          {journeyMode && stops.length > 1 ? (
+            <ol aria-label="Acts" className="mt-2.5 flex flex-wrap gap-1.5">
+              {stops.map((stop, index) => {
+                const status = stopStatus(index, activeIndex);
+                return (
+                  <li
+                    key={`${stop.role}-${index}`}
+                    aria-current={status === "active" ? "step" : undefined}
+                    className={cn(
+                      "inline-flex h-6 items-center gap-1 rounded-pill border px-2 text-[11px]",
+                      status === "active"
+                        ? "border-transparent bg-panel text-panel-fg"
+                        : status === "next"
+                          ? "border-line-strong text-fg"
+                          : "border-line text-fg-muted",
+                    )}
+                  >
+                    <span className="font-medium">
+                      Act {index + 1}: {stop.role}
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span className={status === "active" ? "text-accent" : undefined}>
+                      {STOP_STATUS_LABELS[status]}
+                    </span>
+                  </li>
+                );
+              })}
+            </ol>
+          ) : null}
+
+          {mapStatus === "error" ? (
+            <div className="mt-2.5">
+              <Alert tone="danger" title="The map couldn't load">
+                Please refresh the page or try again in a moment.
+              </Alert>
+            </div>
+          ) : arrived ? (
+            <div role="status" className="mt-2.5">
+              <p className="flex items-center gap-2 text-[14px] font-medium text-heading">
+                <PartyPopper
+                  className="h-4 w-4 text-accent-ink dark:text-accent"
                   strokeWidth={1.8}
                   aria-hidden="true"
                 />
-                {route ? (
-                  formatEta(walkingEtaSeconds(metresLeft))
-                ) : (
-                  <Skeleton className="h-6 w-14" />
-                )}
-              </div>
-              <p className="mt-1.5 text-[11.5px] text-fg-muted">walking</p>
+                {journeyMode ? `You have arrived at Chapter ${numeral}.` : "You’ve arrived"}
+              </p>
             </div>
-          </div>
-        )}
+          ) : (
+            <div className="mt-1.5 flex items-center gap-3">
+              <div className="font-display text-[18px] font-medium leading-none text-heading tabular-nums sm:text-[20px]">
+                {route ? distanceKmLabel : <Skeleton className="h-5 w-14" />}
+              </div>
+              <span className="text-[12px] text-fg-subtle" aria-hidden="true">
+                ·
+              </span>
+              <div className="flex items-center gap-1.5 font-display text-[18px] font-medium leading-none text-heading tabular-nums sm:text-[20px]">
+                <ModeIcon
+                  className="h-4 w-4 shrink-0 text-accent-ink dark:text-accent"
+                  strokeWidth={1.8}
+                  aria-hidden="true"
+                />
+                <span>{route ? etaLabel : <Skeleton className="h-5 w-12" />}</span>
+              </div>
+              {route?.source === "straight" ? (
+                <span className="text-[11px] font-light text-fg-muted">(crow flies)</span>
+              ) : null}
+              {journeyMode && !isLastAct && legs ? (
+                <div className="ml-auto text-right text-[12px] tabular-nums text-fg-muted">
+                  {formatDistance(journeyMetresLeft)} whole
+                </div>
+              ) : null}
+            </div>
+          )}
 
-        {/* Screen-reader summary, announced politely — not every GPS tick. */}
-        <p className="sr-only" aria-live="polite">
-          {route && !arrived
-            ? `${formatDistance(metresLeft)}, about ${formatEta(walkingEtaSeconds(metresLeft))} walking`
-            : ""}
-        </p>
-
-        {note || route?.source === "straight" ? (
-          <p role="status" className="mt-3 text-[12px] leading-relaxed text-fg-muted">
-            {[
-              note,
-              route?.source === "straight"
-                ? "Walking route unavailable — showing a straight line."
-                : null,
-            ]
-              .filter(Boolean)
-              .join(" ")}
+          {/* Screen-reader summary, announced politely — not every GPS tick. */}
+          <p className="sr-only" aria-live="polite">
+            {route && !arrived ? `${distanceKmLabel}, about ${etaLabel} ${modeLabel}` : ""}
           </p>
-        ) : null}
 
-        <div className="mt-4 flex flex-wrap gap-2">
-          <a
-            href={mapsUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex h-11 flex-1 items-center justify-center gap-1.5 rounded-pill bg-cta px-4 text-[13px] font-medium text-cta-fg transition-colors duration-200 hover:bg-cta-hover"
-          >
-            <Navigation className="h-4 w-4" strokeWidth={1.8} aria-hidden="true" />
-            Google Maps
-            <span className="sr-only"> (opens in a new tab)</span>
-          </a>
-          <button
-            type="button"
-            onClick={recenter}
-            disabled={mapStatus !== "ready"}
-            aria-pressed={follow}
-            className="inline-flex h-11 items-center justify-center gap-1.5 rounded-pill border border-line-strong px-4 text-[13px] font-medium text-fg transition-colors duration-200 hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            <LocateFixed className="h-4 w-4" strokeWidth={1.8} aria-hidden="true" />
-            Recenter
-          </button>
-          {allowSimulation ? (
+          {note || route?.source === "straight" ? (
+            <p role="status" className="mt-2.5 text-[11.5px] leading-relaxed text-fg-muted">
+              {[
+                note,
+                route?.source === "straight"
+                  ? "Walking route unavailable — showing a straight line."
+                  : null,
+              ]
+                .filter(Boolean)
+                .join(" ")}
+            </p>
+          ) : null}
+
+          <div className="mt-2 flex flex-wrap gap-2">
             <button
               type="button"
-              onClick={toggleSimulation}
-              disabled={!route || mapStatus !== "ready"}
-              aria-pressed={simulating}
-              className={cn(
-                "inline-flex h-11 items-center justify-center gap-1.5 rounded-pill border px-4 text-[13px] font-medium transition-colors duration-200 disabled:cursor-not-allowed disabled:opacity-50",
-                simulating
-                  ? "border-transparent bg-surface-3 text-fg"
-                  : "border-dashed border-line-strong text-fg-muted hover:bg-surface-2",
-              )}
+              onClick={recenter}
+              disabled={mapStatus !== "ready"}
+              aria-pressed={follow}
+              className="inline-flex h-8.5 flex-1 items-center justify-center gap-1.5 rounded-pill border border-line-strong px-3 text-[12px] font-medium text-fg transition-colors duration-200 hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {simulating ? (
-                <Pause className="h-4 w-4" strokeWidth={1.8} aria-hidden="true" />
-              ) : (
-                <Play className="h-4 w-4" strokeWidth={1.8} aria-hidden="true" />
-              )}
-              {simulating ? "Stop sim" : "Simulate walk"}
+              <LocateFixed className="h-3.5 w-3.5" strokeWidth={1.8} aria-hidden="true" />
+              Recenter
             </button>
-          ) : null}
+            {journeyMode && !isLastAct ? (
+              <button
+                type="button"
+                onClick={goToNextAct}
+                className={cn(
+                  "inline-flex h-8.5 flex-1 items-center justify-center gap-1.5 rounded-pill border px-3 text-[12px] font-medium transition-colors duration-200",
+                  arrived
+                    ? "border-transparent bg-panel text-panel-fg hover:opacity-90"
+                    : "border-line-strong text-fg hover:bg-surface-2",
+                )}
+              >
+                <SkipForward className="h-3.5 w-3.5" strokeWidth={1.8} aria-hidden="true" />
+                {arrived ? `On to Act ${activeIndex + 2}` : `Skip to Act ${activeIndex + 2}`}
+              </button>
+            ) : null}
+          </div>
         </div>
       </div>
     </div>

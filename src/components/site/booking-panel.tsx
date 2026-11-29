@@ -8,14 +8,16 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
+import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { CalendarDays, Check, Clock, Minus, Plus, Printer, Timer, Users } from "lucide-react";
+import { CalendarDays, Check, Clock, Minus, Plus, Printer, Ticket, Timer, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Alert, Skeleton } from "@/components/ui/feedback";
 import { ApiError, api } from "@/lib/api-client";
 import { cn } from "@/lib/cn";
+import { signInHref } from "@/lib/destinations";
 import { formatMoneyMinor } from "@/lib/format";
-import { openRazorpayCheckout } from "@/lib/razorpay-checkout";
+import { brandThemeColor, openRazorpayCheckout } from "@/lib/razorpay-checkout";
 import type { CheckoutMode } from "@/modules/booking/contract";
 import {
   bookingReducer,
@@ -34,25 +36,35 @@ import { EXPERIENCE_TIME_ZONE, type PublicSlot } from "@/modules/booking/slots";
 import type { PricingUnit } from "@/modules/experiences/readiness";
 
 /**
- * The booking panel on an experience page (FR-09, Phase 2 Sprint 2 & 3).
+ * The booking panel on an experience page (FR-09, LA-12 Phase 2 Sprint 2, 3 & 5).
  *
  * Implements:
- * 1. Date, slot and guest selection.
+ * 1. Date, slot and guest selection with signed-in query param persistence.
  * 2. 5-minute capacity hold reservation via POST /api/v1/checkout/reserve (Sprint 2).
  * 3. Live countdown timer synchronized with server-issued `heldUntil`.
  * 4. Decoupled order initiation via POST /api/v1/checkout/orders (Sprint 3).
  * 5. Official Razorpay Checkout modal lifecycle and dismissal recovery.
- * 6. Non-authoritative payment authorization receipt presentation.
+ * 6. Non-authoritative payment authorization receipt and digital voucher view.
  */
 
 /** A seat count at or below this is worth telling the traveller about. */
 const LOW_SEATS = 5;
+
+/** Query parameters that carry a selection through sign-in. */
+const SLOT_PARAM = "slot";
+const GUESTS_PARAM = "guests";
 
 const dayFormat = new Intl.DateTimeFormat("en-IN", {
   timeZone: EXPERIENCE_TIME_ZONE,
   weekday: "short",
   day: "numeric",
   month: "short",
+});
+const longDayFormat = new Intl.DateTimeFormat("en-IN", {
+  timeZone: EXPERIENCE_TIME_ZONE,
+  weekday: "long",
+  day: "numeric",
+  month: "long",
 });
 const timeFormat = new Intl.DateTimeFormat("en-IN", {
   timeZone: EXPERIENCE_TIME_ZONE,
@@ -105,13 +117,6 @@ function getServerNow() {
   return 0;
 }
 
-/** The brand green for Razorpay's frame, read from the token rather than restated. */
-function themeColor(): string | undefined {
-  if (typeof window === "undefined") return undefined;
-  const value = getComputedStyle(document.documentElement).getPropertyValue("--lv-primary").trim();
-  return /^#[0-9a-f]{3,8}$/i.test(value) ? value : undefined;
-}
-
 interface ReserveHoldApiResponse {
   readonly booking: {
     readonly id: string;
@@ -135,6 +140,7 @@ export function BookingPanel({
   minGuests,
   maxGuests,
   checkoutMode,
+  signedIn,
 }: {
   readonly slug: string;
   readonly title: string;
@@ -144,7 +150,9 @@ export function BookingPanel({
   readonly minGuests: number;
   readonly maxGuests: number | null;
   readonly checkoutMode: CheckoutMode;
+  readonly signedIn?: boolean;
 }) {
+  const router = useRouter();
   const [state, dispatch] = useReducer(
     bookingReducer,
     { minGuests, maxGuests },
@@ -154,8 +162,40 @@ export function BookingPanel({
   const now = useSyncExternalStore(subscribeClock, getNow, getServerNow);
   const [isOrdering, setIsOrdering] = useState(false);
   const inFlightOrder = useRef(false);
+  /** A selection carried back from sign-in, applied once slots arrive. */
+  const restore = useRef<{ slotId: string; guests: number | null } | null | undefined>(undefined);
 
   const base = `/api/v1/experiences/${encodeURIComponent(slug)}`;
+
+  // ── 0. Selection carried through sign-in ──────────────────────────────────
+  useEffect(() => {
+    if (restore.current === undefined) {
+      const params = new URLSearchParams(window.location.search);
+      const slotId = params.get(SLOT_PARAM);
+      const guests = Number.parseInt(params.get(GUESTS_PARAM) ?? "", 10);
+      restore.current = slotId ? { slotId, guests: Number.isFinite(guests) ? guests : null } : null;
+    }
+    const wanted = restore.current;
+    if (state.phase !== "selecting" || !wanted) return;
+    restore.current = null;
+
+    const day = state.days.find((candidate) =>
+      candidate.slots.some((slot) => slot.id === wanted.slotId),
+    );
+    if (!day) return;
+    dispatch({ type: "SELECT_DAY", day: day.key });
+    dispatch({ type: "SELECT_SLOT", slotId: wanted.slotId });
+    if (wanted.guests !== null) dispatch({ type: "SET_GUESTS", guests: wanted.guests });
+  }, [state.phase, state.days]);
+
+  function signInToReserve(): void {
+    const url = new URL(window.location.href);
+    if (state.selectedSlotId) {
+      url.searchParams.set(SLOT_PARAM, state.selectedSlotId);
+      url.searchParams.set(GUESTS_PARAM, String(state.guests));
+    }
+    router.push(signInHref(`${url.pathname}${url.search}`));
+  }
 
   // ── 1. Load bookable slots on mount or reload ─────────────────────────────
   useEffect(() => {
@@ -242,7 +282,6 @@ export function BookingPanel({
   const handleProceedToPayment = async () => {
     if (!state.hold || state.phase !== "held" || inFlightOrder.current) return;
 
-    // Local hold expiry check before network dispatch
     if (secondsRemaining !== null && secondsRemaining <= 0) {
       dispatch({ type: "HOLD_EXPIRED" });
       return;
@@ -269,16 +308,14 @@ export function BookingPanel({
         currency: order.currency,
         title,
         reference: state.hold.bookingReference,
-        themeColor: themeColor(),
+        themeColor: brandThemeColor(),
       });
 
       if (outcome.kind === "paid") {
         dispatch({ type: "PAYMENT_AUTHORIZED", payment: outcome.payment });
       } else if (outcome.kind === "dismissed") {
-        // Modal dismissal is non-fatal: preserves hold, allows customer to resume payment
         dispatch({ type: "PAYMENT_DISMISSED" });
       } else {
-        // Card decline or transaction failure inside modal: preserves hold, allows another attempt
         dispatch({ type: "PAYMENT_FAILED", message: outcome.message });
       }
     } catch (caught: unknown) {
@@ -387,21 +424,21 @@ export function BookingPanel({
     <div className="flex flex-col gap-6" aria-busy={state.phase === "loading" || busy}>
       {/* ── Active Hold Countdown Banner (Sprint 2) ───────────────────────── */}
       {state.phase === "held" && state.hold ? (
-        <div className="border-line-gold bg-gold-wash flex flex-col gap-2 rounded-md border p-4">
+        <div className="border-line-gold bg-gold-wash flex flex-col gap-2 rounded-card border p-4 shadow-sm">
           <div className="flex items-center justify-between">
-            <span className="eyebrow flex items-center gap-1.5 font-medium text-amber-900">
-              <Timer className="h-4 w-4 animate-pulse text-amber-700" aria-hidden="true" />
+            <span className="eyebrow text-accent-ink flex items-center gap-1.5 font-medium">
+              <Timer className="h-4 w-4 animate-pulse text-gold" aria-hidden="true" />
               Seats Held Temporarily
             </span>
             {countdownText ? (
-              <span className="bg-surface text-text rounded px-2 py-0.5 font-mono text-[13px] font-semibold tabular-nums shadow-xs">
+              <span className="bg-surface text-text rounded-pill border border-line px-2.5 py-0.5 font-mono text-[13px] font-semibold tabular-nums shadow-xs">
                 {countdownText}
               </span>
             ) : null}
           </div>
-          <p className="text-text-muted text-[12px] leading-relaxed">
+          <p className="text-fg-subtle text-[12px] leading-relaxed font-light">
             Reference:{" "}
-            <strong className="font-mono text-text">{state.hold.bookingReference}</strong>. Complete
+            <strong className="font-mono text-heading font-medium">{state.hold.bookingReference}</strong>. Complete
             payment before the timer reaches 00:00 to guarantee your seats.
           </p>
         </div>
@@ -437,8 +474,12 @@ export function BookingPanel({
       {state.phase !== "held" && state.phase !== "hold_expired" ? (
         <>
           <fieldset className="flex min-w-0 flex-col gap-3" disabled={busy}>
-            <legend className="eyebrow mb-3 flex items-center gap-2">
-              <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
+            <legend className="eyebrow text-accent-ink mb-1 flex items-center gap-2">
+              <CalendarDays
+                className="h-3.5 w-3.5 shrink-0 text-accent-ink"
+                strokeWidth={1.6}
+                aria-hidden="true"
+              />
               Choose a date
             </legend>
 
@@ -448,7 +489,7 @@ export function BookingPanel({
                   Loading available dates
                 </span>
                 {[0, 1, 2, 3].map((index) => (
-                  <Skeleton key={index} className="h-[68px] w-[60px] shrink-0 rounded-md" />
+                  <Skeleton key={index} className="h-[74px] w-[64px] shrink-0 rounded-card" />
                 ))}
               </div>
             ) : state.phase === "load_error" ? (
@@ -461,40 +502,53 @@ export function BookingPanel({
                 </Button>
               </div>
             ) : state.days.length === 0 ? (
-              <p className="text-text-muted text-[14px]">
-                No dates are currently open for booking. Check back soon.
+              <p className="border-line bg-surface-2/40 text-fg-muted rounded-card border px-4 py-4 text-[13px] font-light leading-relaxed">
+                No dates are open right now. The host adds new dates regularly — check back soon.
               </p>
             ) : (
-              <div
-                role="radiogroup"
-                aria-label="Available dates"
-                className="flex gap-2 overflow-x-auto pb-1"
-              >
+              <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1" role="group">
                 {state.days.map((day) => {
-                  const date = dayKeyToDate(day.key);
+                  const parts = dayFormat.formatToParts(dayKeyToDate(day.key));
+                  const part = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
                   const selected = day.key === state.selectedDay;
                   return (
                     <button
                       key={day.key}
                       type="button"
-                      role="radio"
-                      aria-checked={selected}
+                      aria-pressed={selected}
+                      aria-label={longDayFormat.format(dayKeyToDate(day.key))}
                       onClick={() => dispatch({ type: "SELECT_DAY", day: day.key })}
                       className={cn(
-                        "flex h-[68px] min-w-[60px] shrink-0 flex-col items-center justify-center rounded-md border px-2 py-1.5 transition-all duration-200",
+                        "flex w-[64px] shrink-0 flex-col items-center gap-0.5 rounded-card border py-2.5 transition-all duration-200",
+                        "disabled:cursor-not-allowed disabled:opacity-45",
                         selected
-                          ? "border-primary bg-primary text-primary-contrast shadow-sm"
-                          : "border-line bg-surface hover:border-line-gold text-text",
+                          ? "border-accent bg-primary text-text-inverse shadow-sm"
+                          : "border-line bg-surface text-fg hover:border-accent/60 hover:bg-surface-2/40",
                       )}
                     >
-                      <span className="text-[10px] font-medium tracking-wide uppercase opacity-80">
-                        {dayFormat.format(date).split(" ")[0]}
+                      <span
+                        className={cn(
+                          "text-[9.5px] font-medium tracking-[0.14em] uppercase",
+                          selected ? "text-accent" : "text-fg-subtle",
+                        )}
+                      >
+                        {part("weekday")}
                       </span>
-                      <span className="font-display text-[18px] leading-tight font-semibold">
-                        {date.getDate()}
+                      <span
+                        className={cn(
+                          "font-display text-[21px] font-normal leading-none",
+                          selected ? "text-text-inverse" : "text-heading",
+                        )}
+                      >
+                        {part("day")}
                       </span>
-                      <span className="text-[10px] opacity-75">
-                        {dayFormat.format(date).split(" ")[1]}
+                      <span
+                        className={cn(
+                          "text-[9.5px] font-medium tracking-[0.14em] uppercase",
+                          selected ? "text-text-inverse/80" : "text-fg-muted",
+                        )}
+                      >
+                        {part("month")}
                       </span>
                     </button>
                   );
@@ -505,12 +559,16 @@ export function BookingPanel({
 
           {/* ── Time Slots ─────────────────────────────────────────────────── */}
           {state.selectedDay && state.days.length > 0 ? (
-            <fieldset className="flex min-w-0 flex-col gap-3" disabled={busy}>
-              <legend className="eyebrow mb-2 flex items-center gap-2">
-                <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-                Select a time
+            <fieldset className="flex flex-col gap-3" disabled={busy}>
+              <legend className="eyebrow text-accent-ink mb-1 flex items-center gap-2">
+                <Clock
+                  className="h-3.5 w-3.5 shrink-0 text-accent-ink"
+                  strokeWidth={1.6}
+                  aria-hidden="true"
+                />
+                Choose a time
               </legend>
-              <div className="flex flex-wrap gap-2">
+              <div className="grid grid-cols-2 gap-2">
                 {slotsForSelectedDay(state).map((candidateSlot) => {
                   const startsAt = new Date(candidateSlot.startsAt);
                   const endsAt = new Date(candidateSlot.endsAt);
@@ -522,23 +580,40 @@ export function BookingPanel({
                     <button
                       key={candidateSlot.id}
                       type="button"
+                      aria-pressed={selected}
                       onClick={() => dispatch({ type: "SELECT_SLOT", slotId: candidateSlot.id })}
                       className={cn(
-                        "flex flex-col items-start rounded-md border px-3 py-2 text-left transition-all duration-200",
+                        "flex flex-col items-start gap-0.5 rounded-pill border px-4 py-2.5 text-left transition-all duration-200",
+                        "disabled:cursor-not-allowed disabled:opacity-45",
                         selected
-                          ? "border-primary bg-primary-wash text-primary font-medium"
-                          : "border-line bg-surface hover:border-line-gold text-text",
+                          ? "border-accent bg-primary text-text-inverse shadow-sm"
+                          : "border-line bg-surface text-fg hover:border-accent/60 hover:bg-surface-2/40",
                       )}
                     >
-                      <span className="text-[13px] tabular-nums">
-                        {timeFormat.format(startsAt)} – {timeFormat.format(endsAt)}
+                      <span
+                        className={cn(
+                          "text-[13.5px] font-medium tracking-tight",
+                          selected ? "text-text-inverse" : "text-heading",
+                        )}
+                      >
+                        {timeFormat.format(startsAt)}
                       </span>
-                      {isLow ? (
-                        <span className="text-[10px] text-amber-600 font-medium">
-                          {candidateSlot.seatsRemaining} seat
-                          {candidateSlot.seatsRemaining === 1 ? "" : "s"} left
-                        </span>
-                      ) : null}
+                      <span
+                        className={cn(
+                          "text-[11px] font-light",
+                          selected
+                            ? isLow
+                              ? "text-accent font-medium"
+                              : "text-text-inverse/75"
+                            : isLow
+                              ? "text-accent-ink dark:text-accent font-medium"
+                              : "text-fg-subtle",
+                        )}
+                      >
+                        {isLow
+                          ? `${candidateSlot.seatsRemaining} ${candidateSlot.seatsRemaining === 1 ? "seat" : "seats"} left`
+                          : `until ${timeFormat.format(endsAt)}`}
+                      </span>
                     </button>
                   );
                 })}
@@ -548,38 +623,40 @@ export function BookingPanel({
 
           {/* ── Guests Stepper ────────────────────────────────────────────── */}
           {slot ? (
-            <fieldset
-              className="flex items-center justify-between border-t border-line pt-4"
-              disabled={busy}
-            >
-              <div>
-                <legend className="eyebrow mb-0.5 flex items-center gap-2">
-                  <Users className="h-3.5 w-3.5" aria-hidden="true" />
-                  Party size
-                </legend>
-                <span className="text-text-subtle text-[12px]">
-                  {limits?.min ?? 1} to {limits?.max ?? 10} guests allowed
-                </span>
-              </div>
-              <div className="flex items-center gap-3">
+            <fieldset className="flex flex-col gap-3" disabled={busy || !slot}>
+              <legend className="eyebrow text-accent-ink mb-1 flex items-center gap-2">
+                <Users
+                  className="h-3.5 w-3.5 shrink-0 text-accent-ink"
+                  strokeWidth={1.6}
+                  aria-hidden="true"
+                />
+                Guests
+              </legend>
+              <div className="border-line bg-surface flex items-center justify-between rounded-pill border px-2 py-1.5 shadow-sm">
                 <StepButton
-                  label="Decrease guests"
-                  disabled={busy || !limits || state.guests <= limits.min}
+                  label="Remove a guest"
+                  disabled={!limits || state.guests <= limits.min}
                   onClick={() => dispatch({ type: "SET_GUESTS", guests: state.guests - 1 })}
                 >
-                  <Minus className="h-3.5 w-3.5" aria-hidden="true" />
+                  <Minus className="h-3.5 w-3.5" strokeWidth={1.8} aria-hidden="true" />
                 </StepButton>
-                <span className="font-display text-[16px] font-semibold tabular-nums min-w-[20px] text-center">
-                  {state.guests}
-                </span>
+                <output
+                  aria-live="polite"
+                  className="text-heading text-[14.5px] font-medium tracking-wide tabular-nums"
+                >
+                  {state.guests} {state.guests === 1 ? "guest" : "guests"}
+                </output>
                 <StepButton
-                  label="Increase guests"
-                  disabled={busy || !limits || state.guests >= limits.max}
+                  label="Add a guest"
+                  disabled={!limits || state.guests >= limits.max}
                   onClick={() => dispatch({ type: "SET_GUESTS", guests: state.guests + 1 })}
                 >
-                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                  <Plus className="h-3.5 w-3.5" strokeWidth={1.8} aria-hidden="true" />
                 </StepButton>
               </div>
+              <p className="text-fg-subtle text-[12px] font-light leading-relaxed">
+                {limits?.min ?? 1} to {limits?.max ?? 10} guests allowed for this experience.
+              </p>
             </fieldset>
           ) : null}
 
@@ -673,16 +750,28 @@ export function BookingPanel({
         </div>
       ) : state.phase !== "error" && state.phase !== "hold_expired" ? (
         <div className="flex flex-col gap-3">
-          <Button
-            variant="primary"
-            size="lg"
-            className="w-full"
-            loading={state.phase === "reserving"}
-            disabled={!canSubmit(state)}
-            onClick={handleReserveHold}
-          >
-            {preview ? `Hold Seats · ${money(preview.totalMinor, preview.currency)}` : "Hold Seats"}
-          </Button>
+          {signedIn === false ? (
+            <Button
+              type="button"
+              variant="primary"
+              size="lg"
+              className="w-full text-base font-medium"
+              onClick={signInToReserve}
+            >
+              Sign in to Reserve
+            </Button>
+          ) : (
+            <Button
+              variant="primary"
+              size="lg"
+              className="w-full"
+              loading={state.phase === "reserving"}
+              disabled={!canSubmit(state)}
+              onClick={handleReserveHold}
+            >
+              {preview ? `Hold Seats · ${money(preview.totalMinor, preview.currency)}` : "Hold Seats"}
+            </Button>
+          )}
           <span className="sr-only" role="status">
             {state.phase === "reserving"
               ? "Reserving capacity hold"
@@ -796,7 +885,7 @@ function Confirmation({
         </h2>
       </div>
 
-      <div className="border-line-gold bg-gold-wash flex flex-col gap-1 rounded-md border px-4 py-3">
+      <div className="border-line-gold bg-gold-wash flex flex-col gap-1 rounded-card border px-4 py-3">
         <span className="text-gold-deep text-[10px] tracking-[0.18em] uppercase">
           Booking reference
         </span>
@@ -825,6 +914,21 @@ function Confirmation({
           ) : null}
         </dl>
       </div>
+
+      {/* Digital Travel Voucher Direct Link */}
+      {hold?.id ? (
+        <div className="flex flex-col gap-2">
+          <Link
+            href={`/api/v1/bookings/${hold.id}/voucher`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="bg-primary text-text-inverse hover:bg-primary/90 flex items-center justify-center gap-2 rounded-pill px-5 py-3 text-[13.5px] font-medium transition-colors shadow-sm"
+          >
+            <Ticket className="h-4 w-4 text-accent" />
+            View Digital Travel Voucher (QR)
+          </Link>
+        </div>
+      ) : null}
 
       <Alert tone="warning">
         Razorpay test mode. Payment authorized successfully. Sprint 4 webhook intake will
