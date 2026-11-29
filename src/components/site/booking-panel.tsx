@@ -424,22 +424,24 @@ export function BookingPanel({
     <div className="flex flex-col gap-6" aria-busy={state.phase === "loading" || busy}>
       {/* ── Active Hold Countdown Banner (Sprint 2) ───────────────────────── */}
       {state.phase === "held" && state.hold ? (
-        <div className="border-line-gold bg-gold-wash flex flex-col gap-2 rounded-card border p-4 shadow-sm">
+        <div className="rounded-card border border-accent/40 bg-gradient-to-br from-[#142019] via-[#0E1612] to-[#080D0A] p-4 text-text-inverse shadow-editorial flex flex-col gap-2">
           <div className="flex items-center justify-between">
-            <span className="eyebrow text-accent-ink flex items-center gap-1.5 font-medium">
+            <span className="font-mono text-[11px] font-semibold tracking-[0.16em] uppercase text-gold-light flex items-center gap-1.5">
               <Timer className="h-4 w-4 animate-pulse text-gold" aria-hidden="true" />
               Seats Held Temporarily
             </span>
             {countdownText ? (
-              <span className="bg-surface text-text rounded-pill border border-line px-2.5 py-0.5 font-mono text-[13px] font-semibold tabular-nums shadow-xs">
+              <span className="inline-flex items-center rounded-pill border border-accent/60 bg-black/70 px-3 py-1 font-mono text-[14px] font-bold text-gold-light tracking-wider shadow-inner">
                 {countdownText}
               </span>
             ) : null}
           </div>
-          <p className="text-fg-subtle text-[12px] leading-relaxed font-light">
+          <p className="text-text-inverse-muted text-[12.5px] leading-relaxed font-light mt-0.5">
             Reference:{" "}
-            <strong className="font-mono text-heading font-medium">{state.hold.bookingReference}</strong>. Complete
-            payment before the timer reaches 00:00 to guarantee your seats.
+            <strong className="font-mono text-gold-light text-[13.5px] font-semibold tracking-wider">
+              {state.hold.bookingReference}
+            </strong>
+            . Complete payment before the timer reaches 00:00 to guarantee your seats.
           </p>
         </div>
       ) : null}
@@ -447,14 +449,19 @@ export function BookingPanel({
       {/* ── Hold Expired Banner (Sprint 2) ─────────────────────────────────── */}
       {state.phase === "hold_expired" ? (
         <div className="flex flex-col gap-4">
-          <Alert tone="warning" title="Reservation hold expired">
-            Your 5-minute inventory hold has expired. To give other travellers a fair chance,
-            unconfirmed seats are released back to public availability.
-          </Alert>
+          <div className="rounded-card border border-danger/40 bg-danger/10 p-4 text-fg shadow-sm flex flex-col gap-1.5">
+            <span className="eyebrow text-danger font-semibold flex items-center gap-1.5">
+              Reservation hold expired
+            </span>
+            <p className="text-fg-muted text-[13px] leading-relaxed font-light">
+              Your 5-minute inventory hold has expired. To give other travellers a fair chance,
+              unconfirmed seats are released back to public availability.
+            </p>
+          </div>
           <Button
             variant="primary"
             size="lg"
-            className="w-full"
+            className="w-full text-base font-medium"
             onClick={() => {
               dispatch({ type: "START_OVER" });
               dispatch({ type: "RELOAD" });
@@ -885,11 +892,11 @@ function Confirmation({
         </h2>
       </div>
 
-      <div className="border-line-gold bg-gold-wash flex flex-col gap-1 rounded-card border px-4 py-3">
-        <span className="text-gold-deep text-[10px] tracking-[0.18em] uppercase">
+      <div className="rounded-card border border-accent/40 bg-gradient-to-br from-[#142019] via-[#0E1612] to-[#080D0A] flex flex-col gap-1 p-4 shadow-editorial text-text-inverse">
+        <span className="text-gold-light font-mono text-[10px] tracking-[0.18em] uppercase font-medium">
           Booking reference
         </span>
-        <span className="text-text font-mono text-[20px] tracking-[0.08em]">
+        <span className="text-gold-light font-mono text-[22px] tracking-[0.08em] font-semibold">
           {hold?.bookingReference ?? "LV-CONFIRMED"}
         </span>
       </div>
