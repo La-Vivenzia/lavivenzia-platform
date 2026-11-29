@@ -6,6 +6,7 @@ import Link from "next/link";
 import {
   Check,
   Compass,
+  Crown,
   Laptop,
   Lock,
   LogOut,
@@ -234,13 +235,25 @@ export function ProfileView({ initialProfile, initialSessions }: ProfileViewProp
     }
   }
 
+  const memberId = `LV-${profile.id ? profile.id.slice(-6).toUpperCase() : "PATRON"}`;
+  const tierName = profile.roles.includes("host") ? "Patron Host" : "Founding Patron";
+
   return (
     <div className="flex flex-col gap-10">
-      {/* Patron Hero Card */}
-      <div className="relative overflow-hidden rounded-card border border-line bg-surface p-6 sm:p-8 lg:p-10 shadow-card">
-        <div className="flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
+      {/* Patron Digital Membership Passport Card (Aman / Soho House Inspired) */}
+      <div className="relative isolate overflow-hidden rounded-card border border-accent/40 bg-gradient-to-br from-[#131F18] via-[#0E1712] to-[#0A100C] p-6 sm:p-8 lg:p-10 shadow-editorial text-text-inverse">
+        <div
+          className="pointer-events-none absolute -right-16 -top-16 h-72 w-72 rounded-full bg-accent/10 blur-3xl"
+          aria-hidden="true"
+        />
+        <div
+          className="pointer-events-none absolute -left-16 -bottom-16 h-64 w-64 rounded-full bg-primary/25 blur-3xl"
+          aria-hidden="true"
+        />
+
+        <div className="relative z-10 flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-5">
-            <div className="relative flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-full border border-line bg-surface-2 ring-1 ring-accent/25 text-xl font-medium tracking-wider text-heading">
+            <div className="relative flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-full border border-accent/40 bg-black/40 ring-2 ring-accent/30 text-xl font-medium tracking-wider text-text-inverse shadow-inner">
               {profile.avatarUrl && !avatarError ? (
                 <Image
                   src={profile.avatarUrl}
@@ -252,26 +265,30 @@ export function ProfileView({ initialProfile, initialSessions }: ProfileViewProp
                   unoptimized
                 />
               ) : (
-                <span>{initials}</span>
+                <span className="font-display text-accent-ink dark:text-gold-light">{initials}</span>
               )}
             </div>
 
-            <div className="flex flex-col gap-1">
+            <div className="flex flex-col gap-1.5">
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="font-display text-2xl font-normal text-heading sm:text-3xl">
+                <h1 className="font-display text-2xl font-normal text-text-inverse sm:text-3xl">
                   {profile.fullName || "Esteemed Patron"}
                 </h1>
+                <span className="inline-flex items-center gap-1.5 rounded-pill border border-accent/50 bg-accent/15 px-3 py-1 font-mono text-[10px] tracking-[0.2em] uppercase text-gold-light shadow-sm">
+                  <Crown className="h-3 w-3 text-gold" strokeWidth={1.5} aria-hidden="true" />
+                  {tierName} · {memberId}
+                </span>
                 {profile.emailVerifiedAt ? (
-                  <span className="inline-flex items-center gap-1 rounded-pill border border-accent/40 bg-accent/10 px-2.5 py-0.5 text-[9.5px] font-medium tracking-[0.18em] uppercase text-accent-ink">
+                  <span className="inline-flex items-center gap-1 rounded-pill border border-emerald-400/40 bg-emerald-500/15 px-2.5 py-0.5 text-[9.5px] font-medium tracking-[0.18em] uppercase text-emerald-300">
                     <Check className="h-3 w-3 stroke-[2]" aria-hidden="true" />
                     Verified
                   </span>
                 ) : null}
               </div>
 
-              <p className="text-[13px] text-fg-muted font-light">{profile.email}</p>
-              <p className="text-[10.5px] text-fg-subtle tracking-[0.14em] uppercase font-light">
-                Member of La Vivenzia since {memberSinceYear}
+              <p className="text-[13px] text-text-inverse-muted font-light">{profile.email}</p>
+              <p className="text-[10.5px] text-accent/80 tracking-[0.16em] uppercase font-light">
+                Member of La Vivenzia Circle since {memberSinceYear}
               </p>
             </div>
           </div>
@@ -280,7 +297,7 @@ export function ProfileView({ initialProfile, initialSessions }: ProfileViewProp
             {profile.roles.map((r) => (
               <span
                 key={r}
-                className="rounded-pill border border-line bg-surface-2 px-3 py-1 text-[10px] font-medium tracking-[0.16em] uppercase text-fg-muted"
+                className="rounded-pill border border-white/15 bg-white/5 backdrop-blur-md px-3 py-1 text-[10px] font-medium tracking-[0.16em] uppercase text-text-inverse-muted"
               >
                 {r.replace("_", " ")}
               </span>
@@ -289,7 +306,7 @@ export function ProfileView({ initialProfile, initialSessions }: ProfileViewProp
             <form action="/sign-out" method="post" className="inline-flex">
               <button
                 type="submit"
-                className="inline-flex items-center gap-1.5 rounded-pill border border-line bg-surface-2 px-3.5 py-1 text-[10px] font-medium tracking-[0.16em] uppercase text-fg-muted hover:border-danger/40 hover:bg-danger/10 hover:text-danger transition-colors"
+                className="inline-flex items-center gap-1.5 rounded-pill border border-white/20 bg-white/10 backdrop-blur-md px-3.5 py-1 text-[10px] font-medium tracking-[0.16em] uppercase text-text-inverse hover:border-danger/60 hover:bg-danger/20 hover:text-danger-light transition-all"
               >
                 <LogOut className="h-3 w-3" aria-hidden="true" />
                 Sign out

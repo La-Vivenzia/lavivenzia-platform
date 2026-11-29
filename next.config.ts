@@ -83,6 +83,7 @@ const nextConfig: NextConfig = {
 
       // Step 1 Consolidation: absorb duplicate search into VivenIQ, trips into Journeys,
       // and taxonomy index pages into the unified collection view.
+      { source: "/collection", destination: "/experiences", permanent: true },
       { source: "/concierge", destination: "/viveniq", permanent: true },
       { source: "/concierge/:path*", destination: "/viveniq", permanent: true },
       { source: "/trips/architect", destination: "/journeys", permanent: true },

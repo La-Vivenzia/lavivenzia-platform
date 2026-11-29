@@ -86,7 +86,7 @@ export function DestinationCard({
         "group relative flex h-full flex-col overflow-hidden rounded-card",
         "border border-line bg-surface shadow-card",
         "transition-[transform,box-shadow,border-color] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]",
-        "hover:-translate-y-1 hover:border-line-strong hover:shadow-raised",
+        "hover:-translate-y-1 hover:border-accent/40 hover:shadow-editorial",
         className,
       )}
     >
@@ -122,9 +122,9 @@ export function DestinationCard({
         <div className="mt-auto pt-3">
           <span
             className={cn(
-              "inline-flex w-fit items-center rounded-pill border border-line px-2.5 py-0.5",
-              "text-[9.5px] font-medium tracking-[0.16em] text-fg-subtle uppercase lg:text-[10px]",
-              "transition-colors duration-300 group-hover:border-line-strong group-hover:text-heading",
+              "inline-flex w-fit items-center rounded-pill border border-accent/30 bg-accent/10 px-2.5 py-0.5",
+              "text-[9.5px] font-sans font-medium tracking-[0.2em] text-accent-ink uppercase lg:text-[10px]",
+              "transition-colors duration-300 group-hover:border-accent/60 group-hover:bg-accent/20 group-hover:text-accent-ink",
             )}
           >
             {badge}

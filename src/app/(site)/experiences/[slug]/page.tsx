@@ -203,12 +203,12 @@ export default async function ExperienceDetailPage({
             className="absolute inset-0"
             style={{
               background:
-                "linear-gradient(to top, rgba(13,22,17,0.94) 0%, rgba(13,22,17,0.45) 50%, rgba(13,22,17,0.08) 100%)",
+                "linear-gradient(to top, rgba(13,22,17,0.96) 0%, rgba(13,22,17,0.65) 50%, rgba(13,22,17,0.2) 100%)",
             }}
           />
         </div>
 
-        <div className="absolute inset-x-0 bottom-0">
+        <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#0D1611]/95 via-[#0D1611]/60 to-transparent pt-16">
           <div className="mx-auto w-full max-w-[1240px] px-5 pb-8 sm:px-8 sm:pb-12 lg:px-12">
             <nav aria-label="Breadcrumb" className="mb-3.5">
               <ol className="text-text-inverse-muted flex flex-wrap gap-2 text-[11px] tracking-[0.16em] uppercase">
