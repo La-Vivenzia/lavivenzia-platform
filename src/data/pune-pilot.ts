@@ -206,7 +206,7 @@ export const PILOT_EXPERIENCES: readonly PilotExperienceInput[] = [
     exclusions: ["Rare vintage bottled stouts"],
     guestNotes: "Outdoor seating is weather permitting; indoor AC section available.",
     coverImageKey:
-      "https://images.unsplash.com/photo-1538488881522-4321453a99e3?auto=format&fit=crop&w=1600&q=80",
+      "https://images.unsplash.com/photo-1608270586620-248524c67de9?auto=format&fit=crop&w=1600&q=80",
     altText:
       "Chilled international draught beers on an open-air alfresco patio at The Beer Café Amanora",
   },

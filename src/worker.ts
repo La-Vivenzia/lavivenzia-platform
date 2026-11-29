@@ -110,10 +110,21 @@ async function main(): Promise<void> {
   await boss.start();
   logger.info({ concurrency: env.WORKER_CONCURRENCY }, "queue started");
 
-  await Promise.all(JOB_DEFINITIONS.map(subscribe));
+  const jobsToSubscribe = JOB_DEFINITIONS.filter((definition) => {
+    if (definition.name.startsWith("vrl.") && !env.VRL_WORKER_ENABLED) {
+      logger.info(
+        { jobName: definition.name },
+        "VRL worker is disabled (VRL_WORKER_ENABLED=false); skipping subscription",
+      );
+      return false;
+    }
+    return true;
+  });
 
-  if (JOB_DEFINITIONS.length === 0) {
-    logger.info("no jobs registered yet — worker is idle by design (see src/jobs/registry.ts)");
+  await Promise.all(jobsToSubscribe.map(subscribe));
+
+  if (jobsToSubscribe.length === 0) {
+    logger.info("no jobs subscribed — worker is idle by design (see src/jobs/registry.ts)");
   }
 
   process.on("SIGTERM", () => void shutdown("SIGTERM"));

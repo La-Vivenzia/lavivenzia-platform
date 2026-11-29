@@ -27,9 +27,8 @@ services:
       LANG: C.UTF-8
       POSTGRES_INITDB_ARGS: "--encoding=UTF8 --lc-collate=C --lc-ctype=C"
     ports:
-      # Bound to localhost only — never expose a development database on all
-      # interfaces, even one holding no real data.
-      - "127.0.0.1:5432:5432"
+      # Bound to localhost on port 5434 to avoid conflict with native host PostgreSQL
+      - "127.0.0.1:5434:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:

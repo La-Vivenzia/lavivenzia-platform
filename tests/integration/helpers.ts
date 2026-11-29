@@ -1,5 +1,8 @@
+import * as fs from "node:fs";
+import * as path from "node:path";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@/generated/prisma/client";
+import { assertSafeIntegrationDatabaseUrl, assertSchemaResetPermitted } from "./safety-guard";
 
 /**
  * Shared Prisma client for integration tests.
@@ -33,6 +36,18 @@ export const TEST_EMAIL_DOMAIN = "@integration.test";
  * address survives cleanup.
  */
 export async function cleanupUsers(): Promise<void> {
+  await testDb.refundTask.deleteMany({
+    where: { payment: { booking: { user: { email: { endsWith: TEST_EMAIL_DOMAIN, mode: "insensitive" } } } } },
+  }).catch(() => {});
+  await testDb.redemptionLog.deleteMany({
+    where: { voucher: { booking: { user: { email: { endsWith: TEST_EMAIL_DOMAIN, mode: "insensitive" } } } } },
+  }).catch(() => {});
+  await testDb.voucher.deleteMany({
+    where: { booking: { user: { email: { endsWith: TEST_EMAIL_DOMAIN, mode: "insensitive" } } } },
+  }).catch(() => {});
+  await testDb.attendance.deleteMany({
+    where: { booking: { user: { email: { endsWith: TEST_EMAIL_DOMAIN, mode: "insensitive" } } } },
+  }).catch(() => {});
   await testDb.bookingItem.deleteMany({
     where: { booking: { user: { email: { endsWith: TEST_EMAIL_DOMAIN, mode: "insensitive" } } } },
   });
@@ -61,4 +76,45 @@ export async function createTestUser(email = testEmail()): Promise<{ id: string;
     select: { id: true, email: true },
   });
   return user;
+}
+
+/**
+ * Reset VRL schema and its tables, triggers, and stored procedures.
+ * Guarantees a clean ledger state without needing unsafe session bypasses or disabling immutability triggers.
+ */
+export async function resetVrlSchema(): Promise<void> {
+  // Fail-closed isolation enforcement: verify that setup has validated the endpoint
+  // and that the endpoint strictly matches the isolated test database policy.
+  assertSchemaResetPermitted();
+  assertSafeIntegrationDatabaseUrl(process.env.TEST_DATABASE_URL);
+
+  const migrationPath = path.resolve(
+    process.cwd(),
+    "prisma/migrations/20261115140000_vrl_option_c_and_voucher_replacement/migration.sql",
+  );
+  const migrationSql = fs.readFileSync(migrationPath, "utf8");
+  const vrlDdlIndex = migrationSql.indexOf('-- 4. Create Tables in Dedicated Schema "vrl"');
+  const vrlDdl = migrationSql.slice(vrlDdlIndex);
+
+  await testDb.$executeRawUnsafe('DROP SCHEMA IF EXISTS "vrl" CASCADE;');
+  await testDb.$executeRawUnsafe('CREATE SCHEMA "vrl";');
+  await testDb.$executeRawUnsafe(vrlDdl);
+
+  const uniqueMigrationPath = path.resolve(
+    process.cwd(),
+    "prisma/migrations/20261118020000_vrl_outbox_voucher_id_unique/migration.sql",
+  );
+  if (fs.existsSync(uniqueMigrationPath)) {
+    const uniqueDdl = fs.readFileSync(uniqueMigrationPath, "utf8");
+    await testDb.$executeRawUnsafe(uniqueDdl);
+  }
+
+  const cooldownMigrationPath = path.resolve(
+    process.cwd(),
+    "prisma/migrations/20261126230000_vrl_host_cooldown_and_failures/migration.sql",
+  );
+  if (fs.existsSync(cooldownMigrationPath)) {
+    const cooldownDdl = fs.readFileSync(cooldownMigrationPath, "utf8");
+    await testDb.$executeRawUnsafe(cooldownDdl);
+  }
 }

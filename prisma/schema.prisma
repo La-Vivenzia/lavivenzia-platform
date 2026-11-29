@@ -7,8 +7,9 @@
 // are resolved — several of them determine column-level structure.
 
 generator client {
-  provider = "prisma-client"
-  output   = "../src/generated/prisma"
+  provider        = "prisma-client"
+  output          = "../src/generated/prisma"
+  previewFeatures = ["partialIndexes"]
 }
 
 // Connection URLs live in prisma.config.ts (Prisma 7 moved them out of the
@@ -16,6 +17,7 @@ generator client {
 // src/lib/db.ts; the CLI uses the direct, unpooled URL for migrations.
 datasource db {
   provider = "postgresql"
+  schemas  = ["public", "vrl"]
 }
 
 // ---------------------------------------------------------------------------
@@ -68,6 +70,7 @@ model User {
 
   @@index([status])
   @@map("users")
+  @@schema("public")
 }
 
 enum UserStatus {
@@ -76,6 +79,7 @@ enum UserStatus {
   DEACTIVATED
 
   @@map("user_status")
+  @@schema("public")
 }
 
 /// Server-side session (ADR-0005). Sessions are opaque IDs held in an httpOnly
@@ -107,6 +111,7 @@ model Session {
   @@index([userId])
   @@index([expiresAt])
   @@map("sessions")
+  @@schema("public")
 }
 
 // ---------------------------------------------------------------------------
@@ -132,6 +137,7 @@ model Role {
   users       UserRole[]
 
   @@map("roles")
+  @@schema("public")
 }
 
 /// A single capability, e.g. "booking:refund". Checked at the service layer so
@@ -146,6 +152,7 @@ model Permission {
   roles RolePermission[]
 
   @@map("permissions")
+  @@schema("public")
 }
 
 model RolePermission {
@@ -158,6 +165,7 @@ model RolePermission {
   @@id([roleId, permissionId])
   @@index([permissionId])
   @@map("role_permissions")
+  @@schema("public")
 }
 
 model UserRole {
@@ -174,6 +182,7 @@ model UserRole {
   @@id([userId, roleId])
   @@index([roleId])
   @@map("user_roles")
+  @@schema("public")
 }
 
 // ---------------------------------------------------------------------------
@@ -212,6 +221,7 @@ model AuditLog {
   @@index([subjectType, subjectId])
   @@index([occurredAt])
   @@map("audit_logs")
+  @@schema("public")
 }
 
 // ---------------------------------------------------------------------------
@@ -248,6 +258,7 @@ model OtpChallenge {
   @@index([email, purpose, createdAt])
   @@index([expiresAt])
   @@map("otp_challenges")
+  @@schema("public")
 }
 
 enum OtpPurpose {
@@ -255,6 +266,7 @@ enum OtpPurpose {
   EMAIL_VERIFICATION
 
   @@map("otp_purpose")
+  @@schema("public")
 }
 
 /// Fixed-window counter backing rate limits.
@@ -271,6 +283,7 @@ model RateLimitCounter {
 
   @@index([windowStart])
   @@map("rate_limit_counters")
+  @@schema("public")
 }
 
 // ---------------------------------------------------------------------------
@@ -333,12 +346,18 @@ model Host {
   /// host record must not disappear because a reviewer left the company.
   reviewer       User?           @relation("HostReviewer", fields: [reviewedBy], references: [id], onDelete: SetNull)
   partnerAccount PartnerAccount?
+  vrlState       HostVrlState?
+  vrlReservations VrlReservation[]
+  vrlOutboxItems VrlOutboxItem[]
+  doorShiftSessions DoorShiftSession[]
+  doorHostAuthFailures DoorHostAuthFailure[]
 
   @@index([verificationStatus])
   /// Keyword search matches a host's brand name too, so it needs the same
   /// trigram support as the experience text columns.
   @@index([displayName(ops: raw("gin_trgm_ops"))], type: Gin)
   @@map("hosts")
+  @@schema("public")
 }
 
 enum HostType {
@@ -346,6 +365,7 @@ enum HostType {
   COMPANY
 
   @@map("host_type")
+  @@schema("public")
 }
 
 enum HostVerificationStatus {
@@ -357,6 +377,7 @@ enum HostVerificationStatus {
   REJECTED
 
   @@map("host_verification_status")
+  @@schema("public")
 }
 
 // ---------------------------------------------------------------------------
@@ -466,6 +487,7 @@ model Experience {
   @@index([status, submittedAt])
   @@index([categoryId])
   @@map("experiences")
+  @@schema("public")
 }
 
 enum ExperienceStatus {
@@ -485,6 +507,7 @@ enum ExperienceStatus {
   ARCHIVED
 
   @@map("experience_status")
+  @@schema("public")
 }
 
 enum PricingUnit {
@@ -492,6 +515,7 @@ enum PricingUnit {
   PER_GROUP
 
   @@map("pricing_unit")
+  @@schema("public")
 }
 
 /// An image belonging to an experience.
@@ -522,6 +546,7 @@ model ExperienceMedia {
 
   @@index([experienceId, position])
   @@map("experience_media")
+  @@schema("public")
 }
 
 /// Experience categories (FR-06). Reference data, seeded and reconciled like
@@ -543,6 +568,7 @@ model Category {
 
   @@index([isActive, position])
   @@map("categories")
+  @@schema("public")
 }
 
 /// When a slot is open to booking (FR-08).
@@ -551,6 +577,7 @@ enum SlotStatus {
   OPEN
   /// Closed by the host. Existing reservations stand; no new ones.
   CLOSED
+  @@schema("public")
 }
 
 /// One bookable occurrence of an experience (FR-08).
@@ -601,6 +628,7 @@ model ExperienceSlot {
   @@index([experienceId, startsAt])
   @@index([startsAt])
   @@map("experience_slots")
+  @@schema("public")
 }
 
 
@@ -627,6 +655,7 @@ enum BookingStatus {
   EXPIRED_UNFULFILLED
 
   @@map("booking_status")
+  @@schema("public")
 }
 
 /// Lifecycle of the payment transaction with Razorpay (Domain State Machine 2).
@@ -649,6 +678,7 @@ enum PaymentStatus {
   RECONCILED_ABANDONED
 
   @@map("payment_status")
+  @@schema("public")
 }
 
 /// Gateway refund processing lifecycle (Domain State Machine 3).
@@ -669,6 +699,7 @@ enum RefundStatus {
   MANUAL_RECONCILIATION_REQUIRED
 
   @@map("refund_status")
+  @@schema("public")
 }
 
 /// Bearer digital credential lifecycle (Domain State Machine 4).
@@ -689,6 +720,7 @@ enum VoucherStatus {
   REVOKED
 
   @@map("voucher_status")
+  @@schema("public")
 }
 
 /// Physical human presence and venue door arrival (Domain State Machine 5).
@@ -701,6 +733,7 @@ enum AttendanceStatus {
   NO_SHOW
 
   @@map("attendance_status")
+  @@schema("public")
 }
 
 /// Ingress status of incoming payment webhooks.
@@ -711,6 +744,7 @@ enum PaymentEventStatus {
   FAILED
 
   @@map("payment_event_status")
+  @@schema("public")
 }
 
 /// Processing status of asynchronous outbox refund jobs.
@@ -722,6 +756,18 @@ enum RefundTaskStatus {
   MANUAL_REVIEW
 
   @@map("refund_task_status")
+  @@schema("public")
+}
+
+/// Cryptographic signing key status for AWS KMS Ed25519 keys (LA-12 Phase 2 Sprint 4).
+enum KmsKeyStatus {
+  PROVISIONING
+  ACTIVE
+  ROTATED
+  REVOKED
+
+  @@map("kms_key_status")
+  @@schema("public")
 }
 
 /// Operational and CRM lifecycle status of a partner venue account.
@@ -733,6 +779,7 @@ enum PartnerAccountStatus {
   TERMINATED
 
   @@map("partner_account_status")
+  @@schema("public")
 }
 
 /// Commercial liability allocation for payment gateway transaction processing fees (ADR A-004).
@@ -743,6 +790,7 @@ enum FeeAbsorptionPolicy {
   PARTNER_DEDUCTED
 
   @@map("fee_absorption_policy")
+  @@schema("public")
 }
 
 /// Settlement disbursement method (ADR A-005).
@@ -753,6 +801,7 @@ enum PayoutMethod {
   RAZORPAY_ROUTE
 
   @@map("payout_method")
+  @@schema("public")
 }
 
 /// A customer's reservation for an experience slot.
@@ -791,7 +840,7 @@ model Booking {
 
   items      BookingItem[]
   payments   Payment[]
-  voucher    Voucher?
+  vouchers    Voucher[]
   attendance Attendance?
 
   @@index([userId, status])
@@ -799,6 +848,7 @@ model Booking {
   @@index([experienceId, status])
   @@index([status, heldUntil])
   @@map("bookings")
+  @@schema("public")
 }
 
 /// Line items composing a booking (e.g. VIP table tier, per-person entry ticket).
@@ -816,6 +866,7 @@ model BookingItem {
 
   @@index([bookingId])
   @@map("booking_items")
+  @@schema("public")
 }
 
 /// Gateway payment record tracking financial authorization, capture and fee deductions.
@@ -858,6 +909,7 @@ model Payment {
   @@index([status])
   @@index([refundStatus])
   @@map("payments")
+  @@schema("public")
 }
 
 /// Ingress ledger for incoming Razorpay webhooks.
@@ -880,6 +932,7 @@ model PaymentEvent {
   @@index([orderId])
   @@index([paymentId])
   @@map("payment_events")
+  @@schema("public")
 }
 
 /// Outbox queue for asynchronous Razorpay refund dispatches.
@@ -909,17 +962,21 @@ model RefundTask {
   @@index([paymentId])
   @@index([status, nextAttemptAt])
   @@map("refund_tasks")
+  @@schema("public")
 }
 
 /// Cryptographic bearer credential presented by customer at the venue door.
 /// Signed using asymmetric Ed25519 (private key in KMS, public key on door scanner).
 model Voucher {
   id        String        @id @default(uuid()) @db.Uuid
-  bookingId String        @unique @map("booking_id") @db.Uuid
+  bookingId String        @map("booking_id") @db.Uuid
   keyId     String        @map("key_id")
   qrPayload String        @map("qr_payload") @db.Text
   signature String
   status    VoucherStatus @default(ISSUED)
+
+  replacesVoucherId   String?   @unique @map("replaces_voucher_id") @db.Uuid
+  replacedByVoucherId String?   @unique @map("replaced_by_voucher_id") @db.Uuid
 
   issuedAt         DateTime  @default(now()) @map("issued_at") @db.Timestamptz(3)
   expiresAt        DateTime  @map("expires_at") @db.Timestamptz(3)
@@ -930,13 +987,47 @@ model Voucher {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  booking        Booking         @relation(fields: [bookingId], references: [id], onDelete: Restrict)
-  redemptionLogs RedemptionLog[]
+  booking             Booking                 @relation(fields: [bookingId], references: [id], onDelete: Restrict)
+  replacesVoucher     Voucher?                @relation("VoucherPredecessor", fields: [replacesVoucherId], references: [id], onDelete: Restrict)
+  predecessorFor      Voucher?                @relation("VoucherPredecessor")
+  replacedByVoucher   Voucher?                @relation("VoucherSuccessor", fields: [replacedByVoucherId], references: [id], onDelete: Restrict)
+  successorFor        Voucher?                @relation("VoucherSuccessor")
+  redemptionLogs      RedemptionLog[]
+  outboxItems         VrlOutboxItem[]
+  snapshotMemberships VrlSnapshotMembership[]
 
   @@index([status])
   @@index([expiresAt])
   @@index([keyId])
+  @@schema("public")
   @@map("vouchers")
+}
+
+/// Durable cryptographic signing key registry for AWS KMS Ed25519 keys (LA-12 Phase 2 Sprint 4).
+model KmsKeyRecord {
+  id                   String       @id @default(uuid()) @db.Uuid
+  kid                  String       @unique
+  kmsArn               String       @map("kms_arn")
+  keySpec              String       @default("ECC_NIST_EDWARDS25519") @map("key_spec")
+  signingAlgorithm     String       @default("ED25519_SHA_512") @map("signing_algorithm")
+  publicKeySpki        String?      @map("public_key_spki") @db.Text
+  publicKeyRaw         String?      @map("public_key_raw") @db.Text
+  publicKeyFingerprint String?      @map("public_key_fingerprint")
+  status               KmsKeyStatus @default(ACTIVE)
+  isActive             Boolean      @default(false) @map("is_active")
+
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  activatedAt      DateTime? @map("activated_at") @db.Timestamptz(3)
+  rotatedAt        DateTime? @map("rotated_at") @db.Timestamptz(3)
+  revokedAt        DateTime? @map("revoked_at") @db.Timestamptz(3)
+  revocationReason String?   @map("revocation_reason")
+
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([status])
+  @@index([isActive])
+  @@schema("public")
+  @@map("kms_key_records")
 }
 
 /// Physical door admission and attendance tracking (Domain State Machine 5).
@@ -958,6 +1049,7 @@ model Attendance {
   @@index([status])
   @@index([attendedAt])
   @@map("attendances")
+  @@schema("public")
 }
 
 /// Append-only audit ledger recording every QR redemption or manual lookup attempt.
@@ -981,6 +1073,59 @@ model RedemptionLog {
   @@index([syncedAt])
   @@index([resultStatus])
   @@map("redemption_logs")
+  @@schema("public")
+}
+
+/// Durable 8-hour shift session for door scanner devices (LA-12 Phase 2 Sprint 4).
+model DoorShiftSession {
+  id        String   @id @default(uuid()) @db.Uuid
+  tokenHash String   @unique @map("token_hash") @db.VarChar(64)
+  deviceId  String   @map("device_id") @db.VarChar(128)
+  hostId    String   @map("host_id") @db.Uuid
+  issuedAt  DateTime @default(now()) @map("issued_at") @db.Timestamptz(3)
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(3)
+
+  isRevoked Boolean   @default(false) @map("is_revoked")
+  revokedAt DateTime? @map("revoked_at") @db.Timestamptz(3)
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  host Host @relation(fields: [hostId], references: [id], onDelete: Restrict)
+
+  @@index([tokenHash])
+  @@index([deviceId, isRevoked])
+  @@index([expiresAt])
+  @@schema("public")
+  @@map("door_shift_sessions")
+}
+
+/// Shared persistent brute-force lockout ledger for venue door devices across instances.
+model DoorDeviceLockout {
+  deviceId       String    @id @map("device_id") @db.VarChar(128)
+  failedAttempts Int       @default(0) @map("failed_attempts")
+  lockedUntil    DateTime? @map("locked_until") @db.Timestamptz(3)
+  lastAttemptAt  DateTime  @default(now()) @map("last_attempt_at") @db.Timestamptz(3)
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@schema("public")
+  @@map("door_device_lockouts")
+}
+
+/// Append-only audit ledger of failed scanner door PIN attempts for host-wide brute-force defense (LA-12 Phase 2).
+model DoorHostAuthFailure {
+  id          String   @id @default(uuid()) @db.Uuid
+  hostId      String   @map("host_id") @db.Uuid
+  deviceId    String   @map("device_id") @db.VarChar(128)
+  attemptedAt DateTime @default(now()) @map("attempted_at") @db.Timestamptz(3)
+
+  host Host @relation(fields: [hostId], references: [id], onDelete: Cascade)
+
+  @@index([hostId, attemptedAt(sort: Desc)])
+  @@schema("public")
+  @@map("door_host_auth_failures")
 }
 
 /// Operational and commercial partner account linking Twenty CRM to Host SaaS (ADR A-002, A-003, A-007).
@@ -1020,4 +1165,94 @@ model PartnerAccount {
 
   @@index([status])
   @@map("partner_accounts")
+  @@schema("public")
+}
+
+// ---------------------------------------------------------------------------
+// VRL (Venue Revocation List) — Option C Dedicated Schema Models
+// ---------------------------------------------------------------------------
+
+model HostVrlState {
+  hostId                     String          @id @map("host_id") @db.Uuid
+  currentPublishedVersion    Int             @default(0) @map("current_published_version")
+  lastPublishedAt            DateTime?       @map("last_published_at") @db.Timestamptz(3)
+  activeReservationId        String?         @map("active_reservation_id") @db.Uuid
+  activeReservationExpiresAt DateTime?       @map("active_reservation_expires_at") @db.Timestamptz(3)
+  fencingToken               Int             @default(1) @map("fencing_token")
+  consecutiveFailures        Int             @default(0) @map("consecutive_failures")
+  cooldownUntil              DateTime?       @map("cooldown_until") @db.Timestamptz(3)
+
+  host              Host            @relation(fields: [hostId], references: [id], onDelete: Restrict)
+  activeReservation VrlReservation? @relation("ActiveReservation", fields: [activeReservationId], references: [id], onDelete: SetNull)
+
+  @@schema("vrl")
+  @@map("vrl_host_states")
+}
+
+model VrlReservation {
+  id                     String                  @id @default(uuid()) @db.Uuid
+  hostId                 String                  @map("host_id") @db.Uuid
+  allocatedVersion       Int                     @map("allocated_version")
+  fencingToken           Int                     @map("fencing_token")
+  status                 String                  @default("RESERVED") @db.VarChar(32)
+  workerId               String                  @map("worker_id")
+  isFrozen               Boolean                 @default(false) @map("is_frozen")
+  frozenAt               DateTime?               @map("frozen_at") @db.Timestamptz(3)
+  frozenMembershipDigest String?                 @map("frozen_membership_digest")
+  payloadJson            String?                 @map("payload_json")
+  signatureBytes         Bytes?                  @map("signature_bytes")
+  kmsKeyArn              String?                 @map("kms_key_arn")
+  publishedAt            DateTime?               @map("published_at") @db.Timestamptz(3)
+  abandonedAt            DateTime?               @map("abandoned_at") @db.Timestamptz(3)
+  abandonedReason        String?                 @map("abandoned_reason")
+  createdAt              DateTime                @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  host                Host                    @relation(fields: [hostId], references: [id], onDelete: Restrict)
+  outboxItems         VrlOutboxItem[]
+  snapshotMemberships VrlSnapshotMembership[]
+  activeForHostStates HostVrlState[]          @relation("ActiveReservation")
+
+  @@unique([hostId, allocatedVersion], where: raw("status != 'ABANDONED'"), map: "uq_vrl_res_host_version")
+  @@schema("vrl")
+  @@map("vrl_reservations")
+}
+
+model VrlOutboxItem {
+  id            String          @id @default(uuid()) @db.Uuid
+  hostId        String          @map("host_id") @db.Uuid
+  voucherId     String          @map("voucher_id") @db.Uuid
+  reservationId String?         @map("reservation_id") @db.Uuid
+  status        String          @default("PENDING") @db.VarChar(32)
+  revokedAt     DateTime        @map("revoked_at") @db.Timestamptz(3)
+  reason        String
+  createdAt     DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  publishedAt   DateTime?       @map("published_at") @db.Timestamptz(3)
+
+  host        Host            @relation(fields: [hostId], references: [id], onDelete: Restrict)
+  voucher     Voucher         @relation(fields: [voucherId], references: [id], onDelete: Restrict)
+  reservation VrlReservation? @relation(fields: [reservationId], references: [id], onDelete: SetNull)
+
+  @@unique([voucherId], map: "uq_vrl_outbox_voucher_id")
+  @@index([hostId, status], map: "idx_vrl_outbox_pending")
+  @@index([reservationId, status], map: "idx_vrl_outbox_claimed")
+  @@schema("vrl")
+  @@map("vrl_outbox_items")
+}
+
+model VrlSnapshotMembership {
+  id            String         @id @default(uuid()) @db.Uuid
+  reservationId String         @map("reservation_id") @db.Uuid
+  voucherId     String         @map("voucher_id") @db.Uuid
+  revokedAt     DateTime       @map("revoked_at") @db.Timestamptz(3)
+  reason        String
+  itemDigest    String         @map("item_digest")
+  createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  reservation VrlReservation @relation(fields: [reservationId], references: [id], onDelete: Restrict)
+  voucher     Voucher        @relation(fields: [voucherId], references: [id], onDelete: Restrict)
+
+  @@unique([reservationId, voucherId], map: "uq_vrl_membership")
+  @@index([reservationId], map: "idx_vrl_membership_res")
+  @@schema("vrl")
+  @@map("vrl_snapshot_memberships")
 }

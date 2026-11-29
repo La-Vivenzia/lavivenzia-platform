@@ -14,6 +14,18 @@ import { VivenIQService } from "@/modules/viveniq/service";
 import { CheckoutService, resolveCheckoutMode } from "@/modules/booking/checkout";
 import { CheckoutOrdersService } from "@/modules/booking/checkout-orders";
 import { BookingCapacityEngine } from "@/modules/booking/capacity-engine";
+import { WebhookEventProcessor } from "@/modules/booking/webhook-processor";
+import { WebhookLeaseManager } from "@/modules/booking/webhook-lease-manager";
+import { getQueue } from "@/jobs/queue";
+import type { KeyManagementServicePort } from "@/modules/voucher/ports";
+import { LocalEd25519KmsAdapter, AwsKmsAdapter } from "@/modules/voucher/kms-adapter";
+import { PrismaKmsKeyRegistry } from "@/modules/voucher/key-registry";
+import { VoucherIssuanceService } from "@/modules/voucher/service";
+import { VoucherRetrievalService } from "@/modules/voucher/retrieval-service";
+import { HostVrlManager } from "@/modules/vrl/service";
+import { VrlPublicationWorker } from "@/modules/vrl/worker";
+import { DoorValidationService } from "@/modules/scanner/service";
+import { ValidationError } from "@/lib/errors";
 import { getLogger } from "@/lib/logger";
 import { AnthropicLlmAdapter } from "@/adapters/llm/anthropic";
 import { GeminiLlmAdapter, resolveGeminiApiKey } from "@/adapters/llm/gemini";
@@ -362,6 +374,26 @@ export function getCheckoutOrdersService(): CheckoutOrdersService {
   return checkoutOrdersService;
 }
 
+let webhookEventProcessor: WebhookEventProcessor | undefined;
+
+/**
+ * Authoritative Webhook Event Processor (LA-12 Phase 2 Sprint 4).
+ *
+ * Coordinates cryptographic raw-body signature validation, idempotency leasing,
+ * gateway reconciliation, and atomic business transaction commits with fencing.
+ */
+export function getWebhookEventProcessor(): WebhookEventProcessor {
+  webhookEventProcessor ??= new WebhookEventProcessor({
+    db: prisma,
+    leaseManager: new WebhookLeaseManager(prisma),
+    gateway: getRazorpayAdapter(),
+    queue: getQueue(),
+    logger: getLogger(),
+  });
+
+  return webhookEventProcessor;
+}
+
 let bookingCapacityEngine: BookingCapacityEngine | undefined;
 
 /**
@@ -391,6 +423,131 @@ let mapsPort: MapsPort | undefined;
 export function getMapsPort(): MapsPort {
   mapsPort ??= createMapsAdapter();
   return mapsPort;
+}
+
+let kmsPort: KeyManagementServicePort | undefined;
+
+/**
+ * Key Management Service Port (LA-12 Phase 2 Sprint 4).
+ *
+ * Provides Ed25519 cryptographic signing and verification for tamper-proof mobile vouchers.
+ * Defaults to LocalEd25519KmsAdapter for local development, CI and automated tests.
+ * When VOUCHER_KMS_PROVIDER is configured as "aws", AwsKmsAdapter is instantiated using
+ * the AWS SDK default credential provider chain and explicit region without startup network calls.
+ */
+export function getKmsPort(): KeyManagementServicePort {
+  if (!kmsPort) {
+    if (env.VOUCHER_KMS_PROVIDER === "aws") {
+      const activeArn = env.VRL_KMS_KEY_ARN ?? env.AWS_KMS_KEY_ARN;
+      if (!activeArn) {
+        throw new ValidationError("AWS_KMS_KEY_ARN is required when VOUCHER_KMS_PROVIDER is 'aws'");
+      }
+      const activeKid = env.VRL_KMS_KEY_ID ?? env.AWS_KMS_KEY_ID ?? "kms-ed25519-v1";
+      kmsPort = new AwsKmsAdapter({
+        region: env.AWS_REGION,
+        activeKid,
+        activeKeyArn: activeArn,
+        aliasName: env.AWS_KMS_KEY_ALIAS,
+        keyMappings: { [activeKid]: activeArn },
+        registry: new PrismaKmsKeyRegistry(prisma),
+      });
+    } else {
+      kmsPort = new LocalEd25519KmsAdapter("local-kms-ed25519-v1");
+    }
+  }
+  return kmsPort;
+}
+
+let hostVrlManager: HostVrlManager | undefined;
+
+/**
+ * Host VRL Manager (LA-12 Phase 2 Sprint 4).
+ *
+ * Coordinates RFC 8785 canonical VRL Option C outbox persistence,
+ * distributed gate reservations, and snapshot lifecycle synchronization.
+ */
+export function getHostVrlManager(): HostVrlManager {
+  hostVrlManager ??= new HostVrlManager({
+    db: prisma,
+    logger: getLogger(),
+  });
+  return hostVrlManager;
+}
+
+let voucherIssuanceService: VoucherIssuanceService | undefined;
+
+/**
+ * Voucher Issuance Service (LA-12 Phase 2 Sprint 4).
+ *
+ * Provides cryptographic RFC 8785 canonicalization, Ed25519 voucher signing,
+ * attendance ledger record initialization, and Option C linear voucher replacement.
+ */
+export function getVoucherIssuanceService(): VoucherIssuanceService {
+  const kms = getKmsPort();
+  voucherIssuanceService ??= new VoucherIssuanceService({
+    db: prisma,
+    kms,
+    activeKeyId: kms.getActiveKeyId(),
+    vrlManager: getHostVrlManager(),
+    logger: getLogger(),
+  });
+  return voucherIssuanceService;
+}
+
+let voucherRetrievalService: VoucherRetrievalService | undefined;
+
+/**
+ * Customer Voucher Retrieval Service (LA-12 Phase 2 Sprint 4 Step 2).
+ *
+ * Provides customer-facing read-only voucher retrieval with strict tenant isolation,
+ * ownership validation, and replacement-chain resolution.
+ */
+export function getVoucherRetrievalService(): VoucherRetrievalService {
+  voucherRetrievalService ??= new VoucherRetrievalService({
+    db: prisma,
+    logger: getLogger(),
+  });
+  return voucherRetrievalService;
+}
+
+let vrlPublicationWorker: VrlPublicationWorker | undefined;
+
+/**
+ * VRL Publication Worker (LA-12 Phase 2 Sprint 4).
+ *
+ * Coordinates RFC 8785 canonical VRL Option C outbox discovery,
+ * lease recovery, and external KMS signing outside database transactions.
+ */
+export function getVrlPublicationWorker(): VrlPublicationWorker {
+  const kms = getKmsPort();
+  const activeKeyId = env.VRL_KMS_KEY_ID ?? env.AWS_KMS_KEY_ID ?? kms.getActiveKeyId();
+
+  vrlPublicationWorker ??= new VrlPublicationWorker({
+    db: prisma,
+    vrlManager: getHostVrlManager(),
+    kms,
+    activeKeyId,
+    leaseDurationSeconds: 60,
+    logger: getLogger(),
+  });
+  return vrlPublicationWorker;
+}
+
+let doorValidationService: DoorValidationService | undefined;
+
+/**
+ * Door Scanner & Validation Service (LA-12 Phase 2 Sprint 4 Step 3).
+ *
+ * Implements 4-digit PIN authentication with lockout, 8-hour shift sessions,
+ * public key discovery, and voucher redemption verification.
+ */
+export function getDoorValidationService(): DoorValidationService {
+  doorValidationService ??= new DoorValidationService({
+    db: prisma,
+    kms: getKmsPort(),
+    registry: new PrismaKmsKeyRegistry(prisma),
+  });
+  return doorValidationService;
 }
 
 export { env };

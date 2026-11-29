@@ -38,6 +38,7 @@
     "verify:full": "npm run verify && npm run db:verify && npm run test:integration"
   },
   "dependencies": {
+    "@aws-sdk/client-kms": "^3.1169.0",
     "@aws-sdk/client-s3": "^3.1154.0",
     "@aws-sdk/client-sesv2": "^3.1116.0",
     "@aws-sdk/s3-request-presigner": "^3.1154.0",

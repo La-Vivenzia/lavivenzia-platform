@@ -75,13 +75,30 @@ function messageOf(error: unknown): string {
   return "Something went wrong. Please try again.";
 }
 
+let currentClock = typeof window !== "undefined" ? Date.now() : 0;
+let clockTimer: ReturnType<typeof setInterval> | null = null;
+const clockListeners = new Set<() => void>();
+
 function subscribeClock(callback: () => void) {
-  const id = setInterval(callback, 1000);
-  return () => clearInterval(id);
+  clockListeners.add(callback);
+  if (clockListeners.size === 1) {
+    currentClock = Date.now();
+    clockTimer = setInterval(() => {
+      currentClock = Date.now();
+      clockListeners.forEach((listener) => listener());
+    }, 1000);
+  }
+  return () => {
+    clockListeners.delete(callback);
+    if (clockListeners.size === 0 && clockTimer !== null) {
+      clearInterval(clockTimer);
+      clockTimer = null;
+    }
+  };
 }
 
 function getNow() {
-  return Date.now();
+  return currentClock;
 }
 
 function getServerNow() {

@@ -46,8 +46,21 @@ const baseSchema = z.object({
   WORKER_CONCURRENCY: z.coerce.number().int().positive().max(100).default(5),
   WORKER_ENABLED: z
     .enum(["true", "false"])
-    .default("true")
+    .default("false")
     .transform((value) => value === "true"),
+
+  /**
+   * Controlled VRL background worker enablement (LA-12 C13-C Phase 2).
+   * Kept false by default until production activation is explicitly authorized.
+   */
+  VRL_WORKER_ENABLED: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((value) => value === "true"),
+  VRL_WORKER_CONCURRENCY: z.coerce.number().int().positive().max(10).default(2),
+  VRL_SWEEP_CRON: z.string().default("*/1 * * * *"),
+  VRL_KMS_KEY_ARN: z.string().optional(),
+  VRL_KMS_KEY_ID: z.string().optional(),
 
   /**
    * Serve the Pune pilot catalogue from memory when PostgreSQL is unreachable,
@@ -99,6 +112,16 @@ const providerSchema = z.object({
   GOOGLE_MAPS_API_KEY: z.string().optional(),
 
   AWS_REGION: z.string().default("ap-south-1"),
+
+  /**
+   * KMS Provider for cryptographic voucher issuance (LA-12 Phase 2 Sprint 4).
+   * "local" uses pure Ed25519 in memory (default for local dev, CI and tests).
+   * "aws" uses AWS KMS ECC_NIST_EDWARDS25519.
+   */
+  VOUCHER_KMS_PROVIDER: z.enum(["local", "aws"]).default("local"),
+  AWS_KMS_KEY_ARN: z.string().optional(),
+  AWS_KMS_KEY_ID: z.string().optional(),
+  AWS_KMS_KEY_ALIAS: z.string().optional(),
 
   /**
    * Where experience media is stored.

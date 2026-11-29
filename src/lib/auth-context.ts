@@ -128,6 +128,15 @@ export async function assertSameOrigin(appUrl: string): Promise<void> {
   if (!origin) return;
 
   if (new URL(origin).origin !== new URL(appUrl).origin) {
+    if (process.env.NODE_ENV !== "production") {
+      const host = headerList.get("x-forwarded-host") ?? headerList.get("host");
+      if (host) {
+        const originUrl = new URL(origin);
+        if (originUrl.host === host) {
+          return;
+        }
+      }
+    }
     throw new ForbiddenError("Cross-origin request rejected.");
   }
 }

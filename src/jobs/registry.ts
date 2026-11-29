@@ -17,7 +17,11 @@ import type { Logger } from "pino";
  * being string literals scattered across modules, and makes the worker's
  * subscription list exhaustive at compile time.
  */
-export const JOB_NAMES = {} as const satisfies Record<string, string>;
+export const JOB_NAMES = {
+  vrlPublicationSweep: "vrl.publication.sweep",
+  vrlPublishHost: "vrl.publish.host",
+  voucherIssueBooking: "voucher.issue.booking",
+} as const satisfies Record<string, string>;
 
 export type JobName = (typeof JOB_NAMES)[keyof typeof JOB_NAMES];
 
@@ -54,6 +58,8 @@ export interface JobOptions {
   readonly retryDelaySeconds?: number;
   /** Handler wall-clock budget. Exceeding it fails the attempt. */
   readonly expireInSeconds?: number;
+  /** Key for singleton execution (prevents concurrent jobs with the same key across replicas). */
+  readonly singletonKey?: string;
 }
 
 /**
@@ -61,17 +67,28 @@ export interface JobOptions {
  * a dead-letter destination is the requirement from DEVELOPMENT_WORKFLOW.md:
  * background work must not fail silently.
  */
-export const DEFAULT_JOB_OPTIONS: Required<JobOptions> = {
+export const DEFAULT_JOB_OPTIONS: Required<Omit<JobOptions, "singletonKey">> & { singletonKey?: string } = {
   retryLimit: 5,
   retryDelaySeconds: 30,
   expireInSeconds: 120,
+  singletonKey: undefined,
 };
+
+import {
+  vrlPublicationSweepDefinition,
+  vrlPublishHostDefinition,
+} from "@/modules/vrl/job-handlers";
+import {
+  voucherIssueBookingDefinition,
+} from "@/modules/voucher/job-handlers";
 
 /**
  * Registered job definitions, in the order the worker subscribes to them.
  *
- * Intentionally empty: business jobs (voucher email, invoice generation,
- * webhook processing, embedding generation, reconciliation sweeps) arrive with
- * the phases that own them.
+ * Jobs are declared centrally and gated at worker boot time (e.g. VRL_WORKER_ENABLED).
  */
-export const JOB_DEFINITIONS: readonly JobDefinition<unknown>[] = [];
+export const JOB_DEFINITIONS: readonly JobDefinition<any>[] = [
+  vrlPublicationSweepDefinition,
+  vrlPublishHostDefinition,
+  voucherIssueBookingDefinition,
+];
