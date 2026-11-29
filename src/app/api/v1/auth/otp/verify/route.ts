@@ -6,7 +6,8 @@ import {
   getRequestContext,
   withCookie,
 } from "@/lib/auth-context";
-import { getAuthService } from "@/lib/container";
+import { getAuthService, getNotificationService } from "@/lib/container";
+import { getLogger } from "@/lib/logger";
 import { otpVerifySchema } from "../../_schemas";
 
 /** POST /api/v1/auth/otp/verify — exchange a valid code for a session. */
@@ -21,6 +22,19 @@ export const POST = withRoute(async (request) => {
     code: body.code,
     context,
   });
+
+  // Automatically ensure welcome notification and onboarding/Journey Pass experience (LA-22)
+  try {
+    await getNotificationService().ensureOnboardingNotifications(session.userId);
+  } catch (error: unknown) {
+    getLogger().warn(
+      {
+        userId: session.userId,
+        reason: error instanceof Error ? error.message : "unknown error",
+      },
+      "onboarding notifications were not seeded on otp verify",
+    );
+  }
 
   const response = jsonResponse({
     userId: session.userId,

@@ -69,7 +69,7 @@ export const POST = withRoute<RouteContext>(async (request, { params }) => {
         type: "journey_pass",
         title: `Digital VIP Pass Issued: ${pass.journey.title}`,
         body: `Your digital pass (${pass.reference}) is ready for your upcoming curated evening.`,
-        actionUrl: `/journeys/${id}`,
+        actionUrl: `/journeys/${encodeURIComponent(pass.journey.id)}`,
       });
     } catch (error: unknown) {
       getLogger().warn(

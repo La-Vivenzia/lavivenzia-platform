@@ -1,5 +1,6 @@
 import type { CurationTrack } from "@/modules/discovery/curation";
 import type { DiscoveryService } from "@/modules/discovery/service";
+import type { CreateNotificationParams } from "@/modules/notifications/types";
 import type { TravelPreferences } from "@/modules/user-profile/profile";
 import type { EmailPort } from "@/ports/email";
 
@@ -24,6 +25,9 @@ export interface CompanionDependencies {
   readonly email: EmailPort;
   /** Public origin used to build experience links, e.g. https://lavivenzia.com. */
   readonly appUrl: string;
+  /** Optional notification emitter wired by the composition root (LA-22). */
+  readonly emitNotification?:
+    ((params: CreateNotificationParams) => Promise<unknown> | unknown) | undefined;
 }
 
 export interface InJourneyRequest {
@@ -72,10 +76,15 @@ export interface InJourneyRecommendations {
 export interface CompanionDispatchInput extends InJourneyRequest {
   /** Recipient. The route decides who may be written to; the service does not. */
   readonly to: string;
+  /** Optional patron user id to emit an in-app notification alongside email (LA-22). */
+  readonly userId?: string | undefined;
+  /** Force sending even if recently dispatched (bypasses idempotency window). */
+  readonly force?: boolean | undefined;
 }
 
 export interface CompanionDispatchResult extends InJourneyRecommendations {
   readonly providerMessageId: string;
+  readonly alreadyDispatched?: boolean;
 }
 
 /** `GET /api/v1/companion/nearby` — what the companion map's drawer reads. */

@@ -38,6 +38,10 @@ describe("POST /api/v1/experiences/[slug]/checkout/confirm notification hook", (
     vi.doMock("@/lib/container", () => ({
       getCheckoutService: () => ({ confirm }),
       getNotificationService: () => ({ emitNotification }),
+      sendBookingConfirmationEmail: vi.fn(async () => ({ ok: true })),
+      getCompanionService: () => ({
+        autoDispatch: vi.fn(async () => ({})),
+      }),
     }));
 
     return { emitNotification, confirm, warn };

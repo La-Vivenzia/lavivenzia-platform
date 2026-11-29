@@ -3,7 +3,7 @@ import { z } from "zod";
 
 import { env, isProduction } from "@/lib/env";
 import { assertSameOrigin, getPrincipal } from "@/lib/auth-context";
-import { sendCuratedItineraryEmail } from "@/lib/container";
+import { getNotificationService, sendCuratedItineraryEmail } from "@/lib/container";
 import { NotFoundError, RateLimitedError } from "@/lib/errors";
 import { jsonResponse, parseJsonBody, withRoute } from "@/lib/http";
 import { getLogger } from "@/lib/logger";
@@ -102,6 +102,26 @@ export const POST = withRoute(async (request) => {
         );
       },
     );
+  }
+
+  if (principal) {
+    try {
+      await getNotificationService().emitNotification({
+        userId: principal.userId,
+        type: "journey_pass",
+        title: `Curated Itinerary Saved: ${journey.title}`,
+        body: `Your itinerary for ${journey.title} (${journey.mood}) has been saved to My Curations${recipient ? ` and emailed to ${recipient}` : ""}.`,
+        actionUrl: `/journeys/${encodeURIComponent(journey.id)}`,
+      });
+    } catch (error: unknown) {
+      getLogger().warn(
+        {
+          journey: journey.id,
+          reason: error instanceof Error ? error.message : "unknown error",
+        },
+        "saved curation notification was not emitted",
+      );
+    }
   }
 
   const response = jsonResponse(

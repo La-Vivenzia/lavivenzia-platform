@@ -243,7 +243,7 @@ describe("Prisma NotificationRepository", () => {
     expect(mockPrisma.notification.createMany).toHaveBeenCalledWith(
       expect.objectContaining({ skipDuplicates: true }),
     );
-    expect((await repoB.listForUser(USER_A)).length).toBe(3);
+    expect((await repoB.listForUser(USER_A)).length).toBe(4);
 
     const emitted = await repoA.create({
       userId: USER_A,
@@ -261,11 +261,32 @@ describe("Prisma NotificationRepository", () => {
     const read = await repoB.markAsRead(emitted.id, USER_A);
     expect(read?.readAt).not.toBeNull();
   });
+
+  it("includes an onboarding journey pass in the seed", async () => {
+    await repo.seedForUser(USER_A);
+    const pass = (await repo.listForUser(USER_A)).find(
+      (n) => n.type === "journey_pass" && n.title.toLowerCase().includes("journey pass"),
+    );
+    expect(pass).toBeDefined();
+    expect(pass?.actionUrl).toContain("/journeys");
+  });
 });
 
 // ── Service façade ───────────────────────────────────────────────────────────
 
 describe("NotificationService", () => {
+  it("creates the four onboarding and welcome notifications idempotently", async () => {
+    await service.ensureOnboardingNotifications(USER_A);
+    const first = await repo.listForUser(USER_A);
+    expect(first).toHaveLength(4);
+    expect(first.some((n) => n.title.includes("Welcome"))).toBe(true);
+    expect(first.some((n) => n.type === "journey_pass")).toBe(true);
+
+    await service.ensureOnboardingNotifications(USER_A);
+    const second = await repo.listForUser(USER_A);
+    expect(second).toHaveLength(4);
+  });
+
   it("seeds on first read and returns matching unreadCount", async () => {
     const { notifications, unreadCount } = await service.getNotificationsForUser(USER_A);
     expect(notifications.length).toBeGreaterThan(0);

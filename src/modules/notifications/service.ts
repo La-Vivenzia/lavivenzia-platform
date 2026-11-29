@@ -43,6 +43,14 @@ export class NotificationService {
     return { notifications, unreadCount };
   }
 
+  /**
+   * Automatically ensure welcome notification and onboarding/Journey Pass
+   * experience are seeded for a patron on registration or sign-in (LA-22).
+   */
+  async ensureOnboardingNotifications(userId: string): Promise<void> {
+    await this.#repository.seedForUser(userId);
+  }
+
   async markNotificationRead(notificationId: string, userId: string): Promise<Notification | null> {
     return this.#repository.markAsRead(notificationId, userId);
   }
