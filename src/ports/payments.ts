@@ -30,6 +30,30 @@ export interface ProviderOrder {
   readonly status: string;
 }
 
+export interface ProviderOrderDetails extends ProviderOrder {
+  readonly id: string;
+  readonly receipt?: string | null;
+  readonly notes?: Readonly<Record<string, string>>;
+  readonly attempts?: number;
+}
+
+export interface ProviderPaymentDetails {
+  readonly id: string;
+  readonly orderId: string | null;
+  readonly status: string;
+  readonly amount: Money;
+  readonly method?: string | null;
+  readonly bank?: string | null;
+  readonly wallet?: string | null;
+  readonly vpa?: string | null;
+  readonly feeMinorUnits?: number | null;
+  readonly taxMinorUnits?: number | null;
+  readonly errorCode?: string | null;
+  readonly errorDescription?: string | null;
+  readonly capturedAt?: Date | null;
+  readonly createdAt?: Date;
+}
+
 export interface VerifiedWebhookEvent {
   /** Provider's event ID — the idempotency key for webhook processing. */
   readonly eventId: string;
@@ -58,8 +82,14 @@ export interface PaymentGatewayPort {
    * parsed event. Implementations MUST verify before parsing, and MUST NOT
    * trust any client-supplied success signal (SYSTEM_DESIGN.md §8).
    */
-  verifyWebhook(rawBody: string, signature: string): Promise<VerifiedWebhookEvent>;
+  verifyWebhook(rawBody: string | Buffer, signature: string): Promise<VerifiedWebhookEvent>;
 
   /** Server-side truth for a payment, used by the reconciliation sweep. */
-  fetchPayment(providerPaymentId: string): Promise<{ status: string; amount: Money }>;
+  fetchPayment(providerPaymentId: string): Promise<ProviderPaymentDetails>;
+
+  /** Retrieve gateway order details for orphan reconciliation. */
+  fetchOrder?(orderId: string): Promise<ProviderOrderDetails>;
+
+  /** Retrieve payments associated with a gateway order. */
+  fetchPaymentsForOrder?(orderId: string): Promise<ReadonlyArray<ProviderPaymentDetails>>;
 }
