@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 // Set test environment secrets before importing modules that touch @/lib/env
 process.env.SESSION_SECRET =
   process.env.SESSION_SECRET ?? "0123456789012345678901234567890123456789012345678901234567890123";

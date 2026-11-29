@@ -221,9 +221,7 @@ describe("VRL Option C PostgreSQL 16 Integration Tests (Port 5435)", () => {
       expect(publishedOutbox.every((r) => r.status === "PUBLISHED")).toBe(true);
 
       // c. Reservation marked COMMITTED with signature bytes
-      const publishedRes = await testDb.$queryRaw<
-        { status: string; signature_bytes: Buffer }[]
-      >`
+      const publishedRes = await testDb.$queryRaw<{ status: string; signature_bytes: Buffer }[]>`
         SELECT status, signature_bytes FROM vrl.vrl_reservations WHERE id = ${reservation.reservationId}::uuid
       `;
       expect(publishedRes[0]?.status).toBe("COMMITTED");
@@ -307,7 +305,9 @@ describe("VRL Option C PostgreSQL 16 Integration Tests (Port 5435)", () => {
         );
         expect.unreachable("UPDATE should have thrown");
       } catch (err: any) {
-        expect(err.message).toMatch(/append-only ledger.*UPDATE and DELETE are strictly prohibited|55000/);
+        expect(err.message).toMatch(
+          /append-only ledger.*UPDATE and DELETE are strictly prohibited|55000/,
+        );
       }
 
       // 4. Row-level DELETE rejection verification
@@ -317,7 +317,9 @@ describe("VRL Option C PostgreSQL 16 Integration Tests (Port 5435)", () => {
         );
         expect.unreachable("DELETE should have thrown");
       } catch (err: any) {
-        expect(err.message).toMatch(/append-only ledger.*UPDATE and DELETE are strictly prohibited|55000/);
+        expect(err.message).toMatch(
+          /append-only ledger.*UPDATE and DELETE are strictly prohibited|55000/,
+        );
       }
     },
   );
@@ -343,7 +345,8 @@ describe("VRL Option C PostgreSQL 16 Integration Tests (Port 5435)", () => {
       `);
 
       const appPool = new Pool({
-        connectionString: "postgresql://lavivenzia_app_role:app_secure_pass_123@localhost:5435/lavivenzia_test",
+        connectionString:
+          "postgresql://lavivenzia_app_role:app_secure_pass_123@localhost:5435/lavivenzia_test",
       });
 
       try {
@@ -665,7 +668,8 @@ describe("VRL Option C PostgreSQL 16 Integration Tests (Port 5435)", () => {
         hostId: testHostId,
         reservationId: res.reservationId,
         observedFencingToken: res.fencingToken,
-        failureReason: "VRL canonical message size (5120 bytes) exceeds AWS KMS limit of 4096 bytes for Ed25519 RAW signing",
+        failureReason:
+          "VRL canonical message size (5120 bytes) exceeds AWS KMS limit of 4096 bytes for Ed25519 RAW signing",
         isPermanentFailure: true,
       });
 
@@ -681,14 +685,18 @@ describe("VRL Option C PostgreSQL 16 Integration Tests (Port 5435)", () => {
       expect(resRows[0]?.abandoned_reason).toContain("exceeds AWS KMS limit of 4096 bytes");
 
       // - Outbox items reclaimed to PENDING
-      const outboxRows = await testDb.$queryRaw<{ status: string; reservation_id: string | null }[]>`
+      const outboxRows = await testDb.$queryRaw<
+        { status: string; reservation_id: string | null }[]
+      >`
         SELECT status, reservation_id FROM vrl.vrl_outbox_items WHERE voucher_id = ${testVoucherId1}::uuid
       `;
       expect(outboxRows[0]?.status).toBe("PENDING");
       expect(outboxRows[0]?.reservation_id).toBeNull();
 
       // - Host state has permanent cooldown and incremented fencing token
-      const hostRows = await testDb.$queryRaw<{ fencing_token: number; cooldown_until: Date | null }[]>`
+      const hostRows = await testDb.$queryRaw<
+        { fencing_token: number; cooldown_until: Date | null }[]
+      >`
         SELECT fencing_token, cooldown_until FROM vrl.vrl_host_states WHERE host_id = ${testHostId}::uuid
       `;
       expect(hostRows[0]?.fencing_token).toBe(res.fencingToken + 1);

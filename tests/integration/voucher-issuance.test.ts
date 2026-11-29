@@ -24,13 +24,21 @@ describe("Voucher Issuance & Lifecycle Integration Tests (Port 5435)", () => {
     await resetVrlSchema();
 
     await testDb.redemptionLog.deleteMany({
-      where: { voucher: { booking: { user: { email: { endsWith: "@integration.test", mode: "insensitive" } } } } },
+      where: {
+        voucher: {
+          booking: { user: { email: { endsWith: "@integration.test", mode: "insensitive" } } },
+        },
+      },
     });
     await testDb.voucher.deleteMany({
-      where: { booking: { user: { email: { endsWith: "@integration.test", mode: "insensitive" } } } },
+      where: {
+        booking: { user: { email: { endsWith: "@integration.test", mode: "insensitive" } } },
+      },
     });
     await testDb.attendance.deleteMany({
-      where: { booking: { user: { email: { endsWith: "@integration.test", mode: "insensitive" } } } },
+      where: {
+        booking: { user: { email: { endsWith: "@integration.test", mode: "insensitive" } } },
+      },
     });
     await cleanupUsers();
 
@@ -99,13 +107,21 @@ describe("Voucher Issuance & Lifecycle Integration Tests (Port 5435)", () => {
 
     // 2. Clean up vouchers and attendance before bookings
     await testDb.redemptionLog.deleteMany({
-      where: { voucher: { booking: { user: { email: { endsWith: "@integration.test", mode: "insensitive" } } } } },
+      where: {
+        voucher: {
+          booking: { user: { email: { endsWith: "@integration.test", mode: "insensitive" } } },
+        },
+      },
     });
     await testDb.voucher.deleteMany({
-      where: { booking: { user: { email: { endsWith: "@integration.test", mode: "insensitive" } } } },
+      where: {
+        booking: { user: { email: { endsWith: "@integration.test", mode: "insensitive" } } },
+      },
     });
     await testDb.attendance.deleteMany({
-      where: { booking: { user: { email: { endsWith: "@integration.test", mode: "insensitive" } } } },
+      where: {
+        booking: { user: { email: { endsWith: "@integration.test", mode: "insensitive" } } },
+      },
     });
 
     // 3. Clean up rest of fixtures
@@ -198,10 +214,7 @@ describe("Voucher Issuance & Lifecycle Integration Tests (Port 5435)", () => {
     const initial = await voucherService.issueVoucherForConfirmedBooking(testBookingId);
 
     // 2. Perform replacement
-    const replacement = await voucherService.replaceVoucher(
-      testBookingId,
-      "GUEST_COUNT_UPGRADE",
-    );
+    const replacement = await voucherService.replaceVoucher(testBookingId, "GUEST_COUNT_UPGRADE");
 
     expect(replacement.revokedVoucherId).toBe(initial.voucherId);
     expect(replacement.newVoucher.voucherId).not.toBe(initial.voucherId);
@@ -289,7 +302,8 @@ describe("Voucher Issuance & Lifecycle Integration Tests (Port 5435)", () => {
       data: {
         bookingReference: `BK-V2-${Date.now()}`,
         userId: (await testDb.user.create({ data: { email: testEmail("v-other") } })).id,
-        experienceId: (await testDb.booking.findUnique({ where: { id: testBookingId } }))!.experienceId,
+        experienceId: (await testDb.booking.findUnique({ where: { id: testBookingId } }))!
+          .experienceId,
         slotId: (await testDb.booking.findUnique({ where: { id: testBookingId } }))!.slotId,
         guestCount: 1,
         totalAmountMinorUnits: 30000,

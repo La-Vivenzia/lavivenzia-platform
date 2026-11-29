@@ -6,7 +6,7 @@
 **Initiative:** `LA-12 — Intermediate Host SaaS Development & Ecosystem Integration`  
 **Milestone:** Phase 2, Sprint 4 — Payment Confirmation, Webhook Ingestion, & Outbox Refund Worker  
 **Document Status:** `SPRINT 4 VERIFIED & APPROVED (POSTGRESQL CONCURRENCY VERIFIED)`  
-**Target Pilot:** Pune Pilot MVP 2026  
+**Target Pilot:** Pune Pilot MVP 2026
 
 ---
 
@@ -15,6 +15,7 @@
 Sprint 4 implements the authoritative server-side fulfillment and payment confirmation pipeline for the La Vivenzia marketplace. It establishes the bridge between client-side Razorpay modal authorization and database-backed booking confirmation, backed by asynchronous outbox refund processing for unfulfilled holds.
 
 ### Core Deliverables:
+
 1. **Canonical Webhook Ingestion:** `POST /api/v1/webhooks/razorpay` validating cryptographic HMAC SHA-256 signatures over raw request bodies.
 2. **Distributed Webhook Lease Manager:** Concurrency control and mutual exclusion for out-of-order or duplicate gateway webhook deliveries.
 3. **Transactional Webhook Processor:** State machine transitions for `payment.captured`, `payment.failed`, and `refund.processed` with strict adherence to hold validity invariants.
@@ -27,6 +28,7 @@ Sprint 4 implements the authoritative server-side fulfillment and payment confir
 ## 2. Webhook Ingestion & Cryptographic Validation
 
 ### 2.1 Route Handler: `POST /api/v1/webhooks/razorpay`
+
 - **Location:** `src/app/api/v1/webhooks/razorpay/route.ts`
 - **Security:**
   - Verifies `x-razorpay-signature` using HMAC SHA-256 computed over the exact byte-for-byte raw payload body using `RAZORPAY_WEBHOOK_SECRET`.
@@ -41,6 +43,7 @@ Sprint 4 implements the authoritative server-side fulfillment and payment confir
 ## 3. Distributed Webhook Lease Manager
 
 ### 3.1 Concurrency & Duplicate Protection
+
 - **Location:** `src/modules/booking/webhook-lease-manager.ts`
 - **Challenge:** Razorpay can emit multiple concurrent webhooks for the same order (e.g., `order.paid` and `payment.captured` simultaneously), or retry webhooks after temporary network blips.
 - **Solution:**
@@ -53,6 +56,7 @@ Sprint 4 implements the authoritative server-side fulfillment and payment confir
 ## 4. State Transitions & Invariant Rules
 
 ### 4.1 Strict Inventory & Hold Invariants
+
 The webhook processor enforces two non-negotiable business rules:
 
 1. **Zero Double-Booking Guarantee:**
@@ -70,6 +74,7 @@ The webhook processor enforces two non-negotiable business rules:
    - Prevents overbooking while ensuring full financial traceability.
 
 ### 4.2 Hierarchical Lock Order
+
 To eliminate database deadlocks under high-concurrency webhook ingestion, all transactional branches follow an identical lock acquisition sequence:
 $$\text{experience\_slots} \longrightarrow \text{bookings} \longrightarrow \text{payments}$$
 
@@ -78,6 +83,7 @@ $$\text{experience\_slots} \longrightarrow \text{bookings} \longrightarrow \text
 ## 5. Outbox Refund Worker
 
 ### 5.1 Architecture & Resilience
+
 - **Location:** `src/modules/refund/worker.ts`
 - **Ports & Adapters:** `src/modules/refund/ports.ts`, `src/adapters/payments/razorpay/index.ts`
 - **Mechanism:**
@@ -93,13 +99,13 @@ $$\text{experience\_slots} \longrightarrow \text{bookings} \longrightarrow \text
 
 The Sprint 4 implementation has been verified through comprehensive unit and integration suites:
 
-| Test Suite | File Path | Scope | Result |
-|---|---|---|---|
-| **Webhook Processor Unit** | `tests/unit/webhook-processor.test.ts` | State machine transitions, invariants, hold expiry | **PASSED (100%)** |
-| **Lease Manager Unit** | `tests/unit/webhook-lease-manager.test.ts` | Concurrency serialization & deduplication | **PASSED (100%)** |
-| **Webhook Route Unit** | `tests/unit/webhook-route.test.ts` | HMAC validation, HTTP status codes, edge cases | **PASSED (100%)** |
-| **Refund Worker Unit** | `tests/unit/refund-worker.test.ts` | Outbox polling, backoff math, state updates | **PASSED (100%)** |
-| **Razorpay Adapter Unit** | `tests/unit/razorpay-adapter-fetch.test.ts` | Network client, refund payload generation | **PASSED (100%)** |
-| **Webhook Processing Integration** | `tests/integration/webhook-event-processing.test.ts` | Real PostgreSQL transactional verification | **PASSED (100%)** |
-| **Lease Concurrency Integration** | `tests/integration/webhook-lease-concurrency.test.ts` | Parallel execution race condition testing | **PASSED (100%)** |
-| **Refund Worker Integration** | `tests/integration/refund-worker.test.ts` | Outbox task persistence & status progression | **PASSED (100%)** |
+| Test Suite                         | File Path                                             | Scope                                              | Result            |
+| ---------------------------------- | ----------------------------------------------------- | -------------------------------------------------- | ----------------- |
+| **Webhook Processor Unit**         | `tests/unit/webhook-processor.test.ts`                | State machine transitions, invariants, hold expiry | **PASSED (100%)** |
+| **Lease Manager Unit**             | `tests/unit/webhook-lease-manager.test.ts`            | Concurrency serialization & deduplication          | **PASSED (100%)** |
+| **Webhook Route Unit**             | `tests/unit/webhook-route.test.ts`                    | HMAC validation, HTTP status codes, edge cases     | **PASSED (100%)** |
+| **Refund Worker Unit**             | `tests/unit/refund-worker.test.ts`                    | Outbox polling, backoff math, state updates        | **PASSED (100%)** |
+| **Razorpay Adapter Unit**          | `tests/unit/razorpay-adapter-fetch.test.ts`           | Network client, refund payload generation          | **PASSED (100%)** |
+| **Webhook Processing Integration** | `tests/integration/webhook-event-processing.test.ts`  | Real PostgreSQL transactional verification         | **PASSED (100%)** |
+| **Lease Concurrency Integration**  | `tests/integration/webhook-lease-concurrency.test.ts` | Parallel execution race condition testing          | **PASSED (100%)** |
+| **Refund Worker Integration**      | `tests/integration/refund-worker.test.ts`             | Outbox task persistence & status progression       | **PASSED (100%)** |

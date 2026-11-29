@@ -95,7 +95,11 @@ export default tseslint.config(
   adapterBoundary,
   {
     files: ["tests/**/*.ts", "**/*.test.ts"],
-    rules: { "no-console": "off" },
+    rules: {
+      "no-console": "off",
+      "@typescript-eslint/no-explicit-any": "off",
+      "@typescript-eslint/no-unused-vars": "off",
+    },
   },
   {
     // CLI scripts exist to print. They run under the Prisma CLI or `tsx`, not

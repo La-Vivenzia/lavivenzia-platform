@@ -988,14 +988,16 @@ model Voucher {
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   booking             Booking                 @relation(fields: [bookingId], references: [id], onDelete: Restrict)
-  replacesVoucher     Voucher?                @relation("VoucherPredecessor", fields: [replacesVoucherId], references: [id], onDelete: Restrict)
+  replacesVoucher     Voucher?                @relation("VoucherPredecessor", fields: [replacesVoucherId], references: [id], onDelete: Restrict, map: "fk_vouchers_replaces_voucher")
   predecessorFor      Voucher?                @relation("VoucherPredecessor")
-  replacedByVoucher   Voucher?                @relation("VoucherSuccessor", fields: [replacedByVoucherId], references: [id], onDelete: Restrict)
+  replacedByVoucher   Voucher?                @relation("VoucherSuccessor", fields: [replacedByVoucherId], references: [id], onDelete: Restrict, map: "fk_vouchers_replaced_by_voucher")
   successorFor        Voucher?                @relation("VoucherSuccessor")
   redemptionLogs      RedemptionLog[]
   outboxItems         VrlOutboxItem[]
   snapshotMemberships VrlSnapshotMembership[]
 
+  @@unique([bookingId], where: raw("status = 'ISSUED'"), map: "uq_active_voucher_per_booking")
+  @@index([bookingId], map: "idx_vouchers_booking_id")
   @@index([status])
   @@index([expiresAt])
   @@index([keyId])
@@ -1006,13 +1008,13 @@ model Voucher {
 /// Durable cryptographic signing key registry for AWS KMS Ed25519 keys (LA-12 Phase 2 Sprint 4).
 model KmsKeyRecord {
   id                   String       @id @default(uuid()) @db.Uuid
-  kid                  String       @unique
-  kmsArn               String       @map("kms_arn")
-  keySpec              String       @default("ECC_NIST_EDWARDS25519") @map("key_spec")
-  signingAlgorithm     String       @default("ED25519_SHA_512") @map("signing_algorithm")
+  kid                  String       @unique @db.VarChar(255)
+  kmsArn               String       @map("kms_arn") @db.VarChar(512)
+  keySpec              String       @default("ECC_NIST_EDWARDS25519") @map("key_spec") @db.VarChar(64)
+  signingAlgorithm     String       @default("ED25519_SHA_512") @map("signing_algorithm") @db.VarChar(64)
   publicKeySpki        String?      @map("public_key_spki") @db.Text
   publicKeyRaw         String?      @map("public_key_raw") @db.Text
-  publicKeyFingerprint String?      @map("public_key_fingerprint")
+  publicKeyFingerprint String?      @map("public_key_fingerprint") @db.VarChar(128)
   status               KmsKeyStatus @default(ACTIVE)
   isActive             Boolean      @default(false) @map("is_active")
 
@@ -1024,6 +1026,7 @@ model KmsKeyRecord {
 
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
+  @@unique([isActive], where: raw("is_active = true"), map: "idx_kms_key_records_single_active")
   @@index([status])
   @@index([isActive])
   @@schema("public")
@@ -1093,7 +1096,6 @@ model DoorShiftSession {
 
   host Host @relation(fields: [hostId], references: [id], onDelete: Restrict)
 
-  @@index([tokenHash])
   @@index([deviceId, isRevoked])
   @@index([expiresAt])
   @@schema("public")
@@ -1183,7 +1185,7 @@ model HostVrlState {
   cooldownUntil              DateTime?       @map("cooldown_until") @db.Timestamptz(3)
 
   host              Host            @relation(fields: [hostId], references: [id], onDelete: Restrict)
-  activeReservation VrlReservation? @relation("ActiveReservation", fields: [activeReservationId], references: [id], onDelete: SetNull)
+  activeReservation VrlReservation? @relation("ActiveReservation", fields: [activeReservationId], references: [id], onDelete: SetNull, map: "fk_vrl_host_state_active_res")
 
   @@schema("vrl")
   @@map("vrl_host_states")
@@ -1212,7 +1214,7 @@ model VrlReservation {
   snapshotMemberships VrlSnapshotMembership[]
   activeForHostStates HostVrlState[]          @relation("ActiveReservation")
 
-  @@unique([hostId, allocatedVersion], where: raw("status != 'ABANDONED'"), map: "uq_vrl_res_host_version")
+  @@unique([hostId, allocatedVersion], where: raw("(status)::text <> 'ABANDONED'::text"), map: "uq_vrl_res_host_version")
   @@schema("vrl")
   @@map("vrl_reservations")
 }

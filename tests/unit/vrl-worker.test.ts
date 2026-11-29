@@ -1,10 +1,5 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import { describe, expect, it, vi } from "vitest";
-import {
-  ConflictError,
-  ProviderTimeoutError,
-  ProviderUnavailableError,
-} from "@/lib/errors";
+import { ConflictError, ProviderTimeoutError, ProviderUnavailableError } from "@/lib/errors";
 import { HostVrlManager } from "@/modules/vrl/service";
 import { VrlPublicationWorker } from "@/modules/vrl/worker";
 import type { KmsSignerPort } from "@/modules/vrl/ports";
@@ -18,16 +13,16 @@ describe("C13-C Phase 1: VrlPublicationWorker Unit Tests", () => {
   const dummySignature = new Uint8Array(64).fill(0xab);
   const fixedNow = new Date("2026-11-26T22:00:00Z");
 
-  function createMockKms(options?: {
-    onSign?: (input: any) => Promise<any>;
-  }): KmsSignerPort {
+  function createMockKms(options?: { onSign?: (input: any) => Promise<any> }): KmsSignerPort {
     return {
       getActiveKeyId: () => "kms-key-test-v1",
-      sign: options?.onSign ?? vi.fn().mockResolvedValue({
-        signature: dummySignature,
-        keyId: "kms-key-test-v1",
-        algorithm: "ED25519_RAW",
-      }),
+      sign:
+        options?.onSign ??
+        vi.fn().mockResolvedValue({
+          signature: dummySignature,
+          keyId: "kms-key-test-v1",
+          algorithm: "ED25519_RAW",
+        }),
     };
   }
 

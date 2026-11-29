@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import { describe, expect, it, vi } from "vitest";
 import { ProviderUnavailableError, ValidationError } from "@/lib/errors";
 import { LocalEd25519KmsAdapter } from "@/modules/voucher/kms-adapter";

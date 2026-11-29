@@ -1,4 +1,5 @@
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
+import type { PaymentStatus } from "@/generated/prisma/enums";
 import {
   IdempotencyConflictError,
   ReconciliationUnavailableError,
@@ -15,6 +16,22 @@ export interface RefundExecutionWorkerDeps {
   readonly db: PrismaClient;
   readonly gateway: RefundGatewayPort;
   readonly stuckThresholdMs?: number;
+}
+
+interface ClaimedRefundTaskContext {
+  readonly id: string;
+  readonly paymentId: string;
+  readonly amountMinorUnits: number;
+  readonly maxAttempts: number;
+  readonly payment: {
+    readonly id: string;
+    readonly refundedAmountMinorUnits: number;
+    readonly amountMinorUnits: number;
+    readonly status: PaymentStatus;
+    readonly razorpayPaymentId?: string | null;
+    readonly refundStatus?: string | null;
+    readonly bookingId?: string | null;
+  };
 }
 
 export class RefundExecutionWorker implements RefundExecutionWorkerPort {
@@ -126,7 +143,10 @@ export class RefundExecutionWorker implements RefundExecutionWorkerPort {
     const threshold = stuckThresholdMs ?? this.#stuckThresholdMs;
     const thresholdSeconds = Math.max(1, Math.floor(threshold / 1000));
 
-    if (typeof (this.#db as any).$queryRaw === "function") {
+    if (
+      "$queryRaw" in this.#db &&
+      typeof (this.#db as { $queryRaw?: unknown }).$queryRaw === "function"
+    ) {
       try {
         const result = await this.processPendingRefundBatch(50, thresholdSeconds);
         return {
@@ -254,10 +274,12 @@ export class RefundExecutionWorker implements RefundExecutionWorkerPort {
     }
 
     // Sync payment to PROCESSING
-    await this.#db.payment.update({
-      where: { id: existing.paymentId },
-      data: { refundStatus: "PROCESSING" },
-    }).catch(() => {});
+    await this.#db.payment
+      .update({
+        where: { id: existing.paymentId },
+        data: { refundStatus: "PROCESSING" },
+      })
+      .catch(() => {});
 
     return this.#executeClaimedTask(taskId, claimedRows[0]!.attempts);
   }
@@ -320,11 +342,10 @@ export class RefundExecutionWorker implements RefundExecutionWorkerPort {
       }
 
       try {
-        const existingRefund =
-          await this.#gateway.fetchRefundByPaymentAndIdempotencyKey(
-            task.payment.razorpayPaymentId,
-            idempotencyKey,
-          );
+        const existingRefund = await this.#gateway.fetchRefundByPaymentAndIdempotencyKey(
+          task.payment.razorpayPaymentId,
+          idempotencyKey,
+        );
 
         if (existingRefund) {
           if (existingRefund.status === "processed") {
@@ -332,7 +353,12 @@ export class RefundExecutionWorker implements RefundExecutionWorkerPort {
             return await this.#commitSuccessfulRefund(taskId, task, ownedAttempt, existingRefund);
           } else if (existingRefund.status === "pending") {
             // Finding 4: pending gateway refunds must NOT be marked financially completed!
-            return await this.#commitPendingGatewayRefund(taskId, task, ownedAttempt, existingRefund);
+            return await this.#commitPendingGatewayRefund(
+              taskId,
+              task,
+              ownedAttempt,
+              existingRefund,
+            );
           } else if (existingRefund.status === "failed") {
             return await this.#commitTerminalFailure(
               taskId,
@@ -344,12 +370,7 @@ export class RefundExecutionWorker implements RefundExecutionWorkerPort {
         }
       } catch (reconErr: unknown) {
         // Reconciliation failed/timed out. Do NOT proceed to createRefund!
-        return await this.#handleUncertainFailure(
-          taskId,
-          task,
-          ownedAttempt,
-          reconErr,
-        );
+        return await this.#handleUncertainFailure(taskId, task, ownedAttempt, reconErr);
       }
     }
 
@@ -378,19 +399,25 @@ export class RefundExecutionWorker implements RefundExecutionWorkerPort {
 
       // Gateway Confirmed Processed: Commit successful outcome in PostgreSQL
       return await this.#commitSuccessfulRefund(taskId, task, ownedAttempt, result);
-    } catch (err: any) {
-      const errorMsg = err?.message || String(err);
+    } catch (err: unknown) {
+      const e = err as {
+        message?: string;
+        status?: number;
+        statusCode?: number;
+        code?: string;
+        isTerminal?: boolean;
+      };
+      const errorMsg = e?.message || String(err);
 
       // Handle Razorpay HTTP 409 Conflict: idempotency request in-flight
       const isIdempotencyConflict =
-        err?.status === 409 ||
-        err?.statusCode === 409 ||
-        err?.code === "IDEMPOTENCY_CONFLICT" ||
-        (typeof err?.message === "string" && (
-          err.message.toLowerCase().includes("currently being processed") ||
-          err.message.toLowerCase().includes("in progress") ||
-          err.message.toLowerCase().includes("idempotency conflict")
-        ));
+        e?.status === 409 ||
+        e?.statusCode === 409 ||
+        e?.code === "IDEMPOTENCY_CONFLICT" ||
+        (typeof e?.message === "string" &&
+          (e.message.toLowerCase().includes("currently being processed") ||
+            e.message.toLowerCase().includes("in progress") ||
+            e.message.toLowerCase().includes("idempotency conflict")));
 
       if (isIdempotencyConflict) {
         // Gateway is actively processing the refund. Treat as uncertain, schedule backoff, and reconcile on retry!
@@ -406,8 +433,8 @@ export class RefundExecutionWorker implements RefundExecutionWorkerPort {
 
       // Handle permanent payload mismatch (e.g. 400 or 409 mismatch)
       const isPayloadMismatch =
-        err?.code === "IDEMPOTENCY_PAYLOAD_MISMATCH" ||
-        (typeof err?.message === "string" && err.message.toLowerCase().includes("payload mismatch"));
+        e?.code === "IDEMPOTENCY_PAYLOAD_MISMATCH" ||
+        (typeof e?.message === "string" && e.message.toLowerCase().includes("payload mismatch"));
 
       if (isPayloadMismatch) {
         return await this.#commitManualReview(
@@ -420,22 +447,17 @@ export class RefundExecutionWorker implements RefundExecutionWorkerPort {
 
       const isTerminal =
         err instanceof NonRetryableRefundError ||
-        err?.isTerminal === true ||
-        err?.status === 400 ||
-        err?.statusCode === 400 ||
-        err?.code === "BAD_REQUEST_ERROR";
+        e?.isTerminal === true ||
+        e?.status === 400 ||
+        e?.statusCode === 400 ||
+        e?.code === "BAD_REQUEST_ERROR";
 
       if (isTerminal) {
         return await this.#commitTerminalFailure(taskId, task, ownedAttempt, errorMsg);
       }
 
       // Uncertain / Retryable failure: check attempts limit
-      return await this.#handleUncertainFailure(
-        taskId,
-        task,
-        ownedAttempt,
-        err,
-      );
+      return await this.#handleUncertainFailure(taskId, task, ownedAttempt, err);
     }
   }
 
@@ -444,7 +466,7 @@ export class RefundExecutionWorker implements RefundExecutionWorkerPort {
    */
   async #commitSuccessfulRefund(
     taskId: string,
-    task: any,
+    task: ClaimedRefundTaskContext,
     ownedAttempt: number,
     result: CreateRefundResult,
   ): Promise<"COMPLETED"> {
@@ -470,8 +492,7 @@ export class RefundExecutionWorker implements RefundExecutionWorkerPort {
         );
       }
 
-      const newRefundedTotal =
-        task.payment.refundedAmountMinorUnits + task.amountMinorUnits;
+      const newRefundedTotal = task.payment.refundedAmountMinorUnits + task.amountMinorUnits;
       const isFullyRefunded = newRefundedTotal >= task.payment.amountMinorUnits;
 
       await tx.payment.update({
@@ -494,7 +515,7 @@ export class RefundExecutionWorker implements RefundExecutionWorkerPort {
    */
   async #commitPendingGatewayRefund(
     taskId: string,
-    task: any,
+    task: ClaimedRefundTaskContext,
     ownedAttempt: number,
     result: CreateRefundResult,
   ): Promise<"RETRIED"> {
@@ -538,7 +559,7 @@ export class RefundExecutionWorker implements RefundExecutionWorkerPort {
    */
   async #commitTerminalFailure(
     taskId: string,
-    task: any,
+    task: ClaimedRefundTaskContext,
     ownedAttempt: number,
     errorMsg: string,
   ): Promise<"FAILED"> {
@@ -577,7 +598,7 @@ export class RefundExecutionWorker implements RefundExecutionWorkerPort {
    */
   async #commitManualReview(
     taskId: string,
-    task: any,
+    task: ClaimedRefundTaskContext,
     ownedAttempt: number,
     errorMsg: string,
   ): Promise<"MANUAL_REVIEW"> {
@@ -617,11 +638,11 @@ export class RefundExecutionWorker implements RefundExecutionWorkerPort {
    */
   async #handleUncertainFailure(
     taskId: string,
-    task: any,
+    task: ClaimedRefundTaskContext,
     ownedAttempt: number,
     err: unknown,
   ): Promise<"RETRIED" | "MANUAL_REVIEW"> {
-    const errorMsg = (err as any)?.message || String(err);
+    const errorMsg = (err as { message?: string } | undefined)?.message || String(err);
 
     if (ownedAttempt >= task.maxAttempts) {
       return await this.#commitManualReview(

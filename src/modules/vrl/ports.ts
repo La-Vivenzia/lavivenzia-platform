@@ -114,10 +114,7 @@ export interface FailActiveReservationResult {
 }
 
 export interface KmsSignerPort {
-  sign(input: {
-    readonly keyId: string;
-    readonly message: Uint8Array;
-  }): Promise<{
+  sign(input: { readonly keyId: string; readonly message: Uint8Array }): Promise<{
     readonly signature: Uint8Array;
     readonly keyId: string;
     readonly algorithm?: string;

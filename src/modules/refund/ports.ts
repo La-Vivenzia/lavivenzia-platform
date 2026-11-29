@@ -54,7 +54,9 @@ export interface RefundExecutionWorkerPort {
   /**
    * Processes a specific refund task by ID.
    */
-  processSingleRefundTask(taskId: string): Promise<"COMPLETED" | "RETRIED" | "FAILED" | "MANUAL_REVIEW">;
+  processSingleRefundTask(
+    taskId: string,
+  ): Promise<"COMPLETED" | "RETRIED" | "FAILED" | "MANUAL_REVIEW">;
 
   /**
    * Reclaims and safely reconciles tasks left in PROCESSING due to worker crashes.

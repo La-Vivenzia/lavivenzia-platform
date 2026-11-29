@@ -14,15 +14,9 @@ describe("Integration Test Database Safety Guard Unit Tests", () => {
   });
 
   it("1. Missing TEST_DATABASE_URL: fails closed when undefined, null, or empty string", () => {
-    expect(() => validateIntegrationDatabaseUrl(undefined)).toThrow(
-      /TEST_DATABASE_URL is not set/,
-    );
-    expect(() => validateIntegrationDatabaseUrl("")).toThrow(
-      /TEST_DATABASE_URL is not set/,
-    );
-    expect(() => validateIntegrationDatabaseUrl("   ")).toThrow(
-      /TEST_DATABASE_URL is not set/,
-    );
+    expect(() => validateIntegrationDatabaseUrl(undefined)).toThrow(/TEST_DATABASE_URL is not set/);
+    expect(() => validateIntegrationDatabaseUrl("")).toThrow(/TEST_DATABASE_URL is not set/);
+    expect(() => validateIntegrationDatabaseUrl("   ")).toThrow(/TEST_DATABASE_URL is not set/);
   });
 
   it("2. Invalid URL: fails closed on malformed connection strings", () => {

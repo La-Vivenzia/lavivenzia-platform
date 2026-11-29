@@ -36,18 +36,34 @@ export const TEST_EMAIL_DOMAIN = "@integration.test";
  * address survives cleanup.
  */
 export async function cleanupUsers(): Promise<void> {
-  await testDb.refundTask.deleteMany({
-    where: { payment: { booking: { user: { email: { endsWith: TEST_EMAIL_DOMAIN, mode: "insensitive" } } } } },
-  }).catch(() => {});
-  await testDb.redemptionLog.deleteMany({
-    where: { voucher: { booking: { user: { email: { endsWith: TEST_EMAIL_DOMAIN, mode: "insensitive" } } } } },
-  }).catch(() => {});
-  await testDb.voucher.deleteMany({
-    where: { booking: { user: { email: { endsWith: TEST_EMAIL_DOMAIN, mode: "insensitive" } } } },
-  }).catch(() => {});
-  await testDb.attendance.deleteMany({
-    where: { booking: { user: { email: { endsWith: TEST_EMAIL_DOMAIN, mode: "insensitive" } } } },
-  }).catch(() => {});
+  await testDb.refundTask
+    .deleteMany({
+      where: {
+        payment: {
+          booking: { user: { email: { endsWith: TEST_EMAIL_DOMAIN, mode: "insensitive" } } },
+        },
+      },
+    })
+    .catch(() => {});
+  await testDb.redemptionLog
+    .deleteMany({
+      where: {
+        voucher: {
+          booking: { user: { email: { endsWith: TEST_EMAIL_DOMAIN, mode: "insensitive" } } },
+        },
+      },
+    })
+    .catch(() => {});
+  await testDb.voucher
+    .deleteMany({
+      where: { booking: { user: { email: { endsWith: TEST_EMAIL_DOMAIN, mode: "insensitive" } } } },
+    })
+    .catch(() => {});
+  await testDb.attendance
+    .deleteMany({
+      where: { booking: { user: { email: { endsWith: TEST_EMAIL_DOMAIN, mode: "insensitive" } } } },
+    })
+    .catch(() => {});
   await testDb.bookingItem.deleteMany({
     where: { booking: { user: { email: { endsWith: TEST_EMAIL_DOMAIN, mode: "insensitive" } } } },
   });

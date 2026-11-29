@@ -9,17 +9,14 @@ import {
   KeyState,
   KeySpec,
   KeyUsageType,
-  KMSClient,
+  type KMSClient,
   MessageType,
   SignCommand,
   SigningAlgorithmSpec,
   UpdateAliasCommand,
   VerifyCommand,
 } from "@aws-sdk/client-kms";
-import {
-  AwsKmsAdapter,
-  type AwsKmsAdapterConfig,
-} from "@/modules/voucher/kms-adapter";
+import { AwsKmsAdapter, type AwsKmsAdapterConfig } from "@/modules/voucher/kms-adapter";
 import {
   ConflictError,
   NotFoundError,
@@ -119,9 +116,7 @@ describe("AwsKmsAdapter Specification & Verification Unit Tests", () => {
     });
 
     expect(capturedCommand).toBeInstanceOf(SignCommand);
-    expect(capturedCommand.input.SigningAlgorithm).toBe(
-      SigningAlgorithmSpec.ED25519_SHA_512,
-    );
+    expect(capturedCommand.input.SigningAlgorithm).toBe(SigningAlgorithmSpec.ED25519_SHA_512);
     expect(capturedCommand.input.MessageType).toBe(MessageType.RAW);
     expect(capturedCommand.input.KeyId).toBe(testArn);
   });
@@ -145,8 +140,7 @@ describe("AwsKmsAdapter Specification & Verification Unit Tests", () => {
       activeKeyArn: testArn,
     });
 
-    const { canonicalMessageBytes } =
-      computeVoucherCanonicalBytesAndDigest(sampleClaims);
+    const { canonicalMessageBytes } = computeVoucherCanonicalBytesAndDigest(sampleClaims);
 
     await adapter.sign({
       keyId: testKid,
@@ -375,9 +369,7 @@ describe("AwsKmsAdapter Specification & Verification Unit Tests", () => {
       activeKeyArn: testArn,
     });
 
-    await expect(adapterDisabled.describeKey(testKid)).rejects.toThrow(
-      ProviderUnavailableError,
-    );
+    await expect(adapterDisabled.describeKey(testKid)).rejects.toThrow(ProviderUnavailableError);
 
     // 10b. KMS returns KMSInvalidStateException during Sign
     const mockClientInvalidState = {
@@ -588,23 +580,14 @@ describe("AwsKmsAdapter Specification & Verification Unit Tests", () => {
     const mockClient = { send: vi.fn() } as unknown as KMSClient;
     const adapter = new AwsKmsAdapter({ client: mockClient });
 
-    adapter.registerKeyMapping(
-      "stable-kid-1",
-      "arn:aws:kms:ap-south-1:123:key/original-uuid",
-    );
+    adapter.registerKeyMapping("stable-kid-1", "arn:aws:kms:ap-south-1:123:key/original-uuid");
 
     // Idempotent re-registration of the exact same ARN is permitted
-    adapter.registerKeyMapping(
-      "stable-kid-1",
-      "arn:aws:kms:ap-south-1:123:key/original-uuid",
-    );
+    adapter.registerKeyMapping("stable-kid-1", "arn:aws:kms:ap-south-1:123:key/original-uuid");
 
     // Attempting to reassign the same kid to a different ARN must throw ConflictError
     expect(() =>
-      adapter.registerKeyMapping(
-        "stable-kid-1",
-        "arn:aws:kms:ap-south-1:123:key/different-uuid",
-      ),
+      adapter.registerKeyMapping("stable-kid-1", "arn:aws:kms:ap-south-1:123:key/different-uuid"),
     ).toThrow(ConflictError);
   });
 
@@ -709,10 +692,7 @@ describe("AwsKmsAdapter Specification & Verification Unit Tests", () => {
     expect(unpacked.claims.guestCount).toBe(3);
 
     // Verify signature using adapter
-    const canonicalMessageBytes = Buffer.from(
-      `LV_VOUCHER_V1:${unpacked.canonicalJson}`,
-      "utf8",
-    );
+    const canonicalMessageBytes = Buffer.from(`LV_VOUCHER_V1:${unpacked.canonicalJson}`, "utf8");
     const isVerified = await adapter.verify({
       keyId: testKid,
       message: canonicalMessageBytes,

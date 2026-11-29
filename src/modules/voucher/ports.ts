@@ -45,10 +45,7 @@ export interface KeyManagementServicePort {
   /**
    * Signs a binary message digest using Ed25519 (ED25519_RAW).
    */
-  sign(input: {
-    readonly keyId: string;
-    readonly message: Uint8Array;
-  }): Promise<{
+  sign(input: { readonly keyId: string; readonly message: Uint8Array }): Promise<{
     readonly signature: Uint8Array;
     readonly keyId: string;
     readonly algorithm: string;

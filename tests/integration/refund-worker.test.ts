@@ -19,16 +19,28 @@ describe("Refund Execution Worker PostgreSQL 16 Integration Tests (Port 5435)", 
 
     // Clean up previous test artifacts
     await testDb.refundTask.deleteMany({
-      where: { payment: { booking: { user: { email: { endsWith: "@integration.test", mode: "insensitive" } } } } },
+      where: {
+        payment: {
+          booking: { user: { email: { endsWith: "@integration.test", mode: "insensitive" } } },
+        },
+      },
     });
     await testDb.redemptionLog.deleteMany({
-      where: { voucher: { booking: { user: { email: { endsWith: "@integration.test", mode: "insensitive" } } } } },
+      where: {
+        voucher: {
+          booking: { user: { email: { endsWith: "@integration.test", mode: "insensitive" } } },
+        },
+      },
     });
     await testDb.voucher.deleteMany({
-      where: { booking: { user: { email: { endsWith: "@integration.test", mode: "insensitive" } } } },
+      where: {
+        booking: { user: { email: { endsWith: "@integration.test", mode: "insensitive" } } },
+      },
     });
     await testDb.attendance.deleteMany({
-      where: { booking: { user: { email: { endsWith: "@integration.test", mode: "insensitive" } } } },
+      where: {
+        booking: { user: { email: { endsWith: "@integration.test", mode: "insensitive" } } },
+      },
     });
     await cleanupUsers();
 
@@ -118,16 +130,28 @@ describe("Refund Execution Worker PostgreSQL 16 Integration Tests (Port 5435)", 
     await resetVrlSchema();
 
     await testDb.refundTask.deleteMany({
-      where: { payment: { booking: { user: { email: { endsWith: "@integration.test", mode: "insensitive" } } } } },
+      where: {
+        payment: {
+          booking: { user: { email: { endsWith: "@integration.test", mode: "insensitive" } } },
+        },
+      },
     });
     await testDb.redemptionLog.deleteMany({
-      where: { voucher: { booking: { user: { email: { endsWith: "@integration.test", mode: "insensitive" } } } } },
+      where: {
+        voucher: {
+          booking: { user: { email: { endsWith: "@integration.test", mode: "insensitive" } } },
+        },
+      },
     });
     await testDb.voucher.deleteMany({
-      where: { booking: { user: { email: { endsWith: "@integration.test", mode: "insensitive" } } } },
+      where: {
+        booking: { user: { email: { endsWith: "@integration.test", mode: "insensitive" } } },
+      },
     });
     await testDb.attendance.deleteMany({
-      where: { booking: { user: { email: { endsWith: "@integration.test", mode: "insensitive" } } } },
+      where: {
+        booking: { user: { email: { endsWith: "@integration.test", mode: "insensitive" } } },
+      },
     });
     await cleanupUsers();
   });
@@ -167,7 +191,9 @@ describe("Refund Execution Worker PostgreSQL 16 Integration Tests (Port 5435)", 
 
   it("2. retries transient failure, respects backoff, and sets PROCESSING_UNCERTAIN on Payment", async () => {
     const mockGateway: RefundGatewayPort = {
-      createRefund: vi.fn().mockRejectedValue(new Error("504 Gateway Timeout connecting to payment rail")),
+      createRefund: vi
+        .fn()
+        .mockRejectedValue(new Error("504 Gateway Timeout connecting to payment rail")),
     };
 
     const worker = new RefundExecutionWorker({ db: testDb, gateway: mockGateway });
@@ -324,7 +350,11 @@ describe("Refund Execution Worker PostgreSQL 16 Integration Tests (Port 5435)", 
       fetchRefundByPaymentAndIdempotencyKey: vi.fn().mockResolvedValue(null),
     };
 
-    const workerB = new RefundExecutionWorker({ db: testDb, gateway: mockGatewayB, stuckThresholdMs: 300_000 });
+    const workerB = new RefundExecutionWorker({
+      db: testDb,
+      gateway: mockGatewayB,
+      stuckThresholdMs: 300_000,
+    });
     const outcomeB = await workerB.processSingleRefundTask(testTaskId);
     expect(outcomeB).toBe("COMPLETED");
 
@@ -458,14 +488,22 @@ describe("Refund Execution Worker PostgreSQL 16 Integration Tests (Port 5435)", 
     const mockGateway1: RefundGatewayPort = {
       createRefund: vi.fn().mockImplementation(async (input) => {
         processedByWorker1.push(input.notes?.refund_task_id ?? "");
-        return { refundId: `rfr_w1_${Date.now()}`, amountMinorUnits: input.amountMinorUnits, status: "processed" };
+        return {
+          refundId: `rfr_w1_${Date.now()}`,
+          amountMinorUnits: input.amountMinorUnits,
+          status: "processed",
+        };
       }),
     };
 
     const mockGateway2: RefundGatewayPort = {
       createRefund: vi.fn().mockImplementation(async (input) => {
         processedByWorker2.push(input.notes?.refund_task_id ?? "");
-        return { refundId: `rfr_w2_${Date.now()}`, amountMinorUnits: input.amountMinorUnits, status: "processed" };
+        return {
+          refundId: `rfr_w2_${Date.now()}`,
+          amountMinorUnits: input.amountMinorUnits,
+          status: "processed",
+        };
       }),
     };
 
@@ -495,7 +533,9 @@ describe("Refund Execution Worker PostgreSQL 16 Integration Tests (Port 5435)", 
     });
 
     const mockGateway: RefundGatewayPort = {
-      createRefund: vi.fn().mockRejectedValue(new Error("503 Gateway Service Unavailable continuously")),
+      createRefund: vi
+        .fn()
+        .mockRejectedValue(new Error("503 Gateway Service Unavailable continuously")),
       fetchRefundByPaymentAndIdempotencyKey: vi.fn().mockResolvedValue(null),
     };
 

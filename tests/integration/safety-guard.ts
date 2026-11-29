@@ -35,9 +35,7 @@ export interface ValidatedTestDatabaseConnection {
  * Validates the provided test database URL string against strict isolation rules.
  * Fails closed on missing, malformed, or unauthorized connection parameters.
  */
-export function validateIntegrationDatabaseUrl(
-  rawUrl?: string,
-): ValidatedTestDatabaseConnection {
+export function validateIntegrationDatabaseUrl(rawUrl?: string): ValidatedTestDatabaseConnection {
   if (!rawUrl || typeof rawUrl !== "string" || !rawUrl.trim()) {
     throw new Error(
       "TEST_DATABASE_URL is not set.\n\n" +

@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import { describe, expect, it, vi } from "vitest";
 import type { PrismaClient } from "@/generated/prisma/client";
 import { ConflictError, NotFoundError, ValidationError, toErrorResponseBody } from "@/lib/errors";
@@ -170,7 +169,9 @@ describe("C13-A: Atomic Voucher Revocation & Replacement Unit Tests", () => {
       booking: {
         findUnique: vi.fn().mockResolvedValue(sampleBooking),
       },
-      $queryRaw: vi.fn().mockResolvedValue([{ id: sampleBooking.vouchers[0]!.id, status: "ISSUED" }]),
+      $queryRaw: vi
+        .fn()
+        .mockResolvedValue([{ id: sampleBooking.vouchers[0]!.id, status: "ISSUED" }]),
       voucher: {
         update: vi.fn().mockImplementation(() => {
           updateExecuted = true;
@@ -279,9 +280,13 @@ describe("C13-A: Atomic Voucher Revocation & Replacement Unit Tests", () => {
     let outboxEnqueued = false;
 
     const mockTx: any = {
-      $queryRaw: vi.fn().mockResolvedValue([{ id: sampleBooking.vouchers[0]!.id, status: "ISSUED" }]),
+      $queryRaw: vi
+        .fn()
+        .mockResolvedValue([{ id: sampleBooking.vouchers[0]!.id, status: "ISSUED" }]),
       voucher: {
-        update: vi.fn().mockRejectedValue(new Error("Database deadlock during predecessor revocation")),
+        update: vi
+          .fn()
+          .mockRejectedValue(new Error("Database deadlock during predecessor revocation")),
         create: vi.fn().mockImplementation(() => {
           successorCreated = true;
           return Promise.resolve({});
@@ -323,7 +328,9 @@ describe("C13-A: Atomic Voucher Revocation & Replacement Unit Tests", () => {
     let outboxEnqueued = false;
 
     const mockTx: any = {
-      $queryRaw: vi.fn().mockResolvedValue([{ id: sampleBooking.vouchers[0]!.id, status: "ISSUED" }]),
+      $queryRaw: vi
+        .fn()
+        .mockResolvedValue([{ id: sampleBooking.vouchers[0]!.id, status: "ISSUED" }]),
       voucher: {
         update: vi.fn().mockImplementation(({ data }) => {
           if (data.replacedByVoucherId) {
@@ -331,7 +338,9 @@ describe("C13-A: Atomic Voucher Revocation & Replacement Unit Tests", () => {
           }
           return Promise.resolve({});
         }),
-        create: vi.fn().mockRejectedValue(new Error("Unique constraint violation on successor voucher")),
+        create: vi
+          .fn()
+          .mockRejectedValue(new Error("Unique constraint violation on successor voucher")),
       },
     };
 
@@ -369,7 +378,9 @@ describe("C13-A: Atomic Voucher Revocation & Replacement Unit Tests", () => {
     let updateCallCount = 0;
 
     const mockTx: any = {
-      $queryRaw: vi.fn().mockResolvedValue([{ id: sampleBooking.vouchers[0]!.id, status: "ISSUED" }]),
+      $queryRaw: vi
+        .fn()
+        .mockResolvedValue([{ id: sampleBooking.vouchers[0]!.id, status: "ISSUED" }]),
       voucher: {
         update: vi.fn().mockImplementation(({ data }) => {
           updateCallCount += 1;
@@ -413,7 +424,8 @@ describe("C13-A: Atomic Voucher Revocation & Replacement Unit Tests", () => {
 
   it("6. HostVrlManager: uses caller-supplied transaction client and avoids opening a nested transaction", async () => {
     const callerTx: any = {
-      $queryRaw: vi.fn()
+      $queryRaw: vi
+        .fn()
         .mockResolvedValueOnce([{ host_id: "host-1" }])
         .mockResolvedValueOnce([{ id: "outbox-1", host_id: "host-1" }]),
       $executeRaw: vi.fn().mockResolvedValue(1),
@@ -509,14 +521,20 @@ describe("C13-B: VRL Outbox Idempotency, Tenant Integrity & Error Opacity Unit T
 
   it("15. Valid tenant ownership through relational traversal succeeds", async () => {
     const mockTx: any = {
-      $queryRaw: vi.fn()
+      $queryRaw: vi
+        .fn()
         .mockResolvedValueOnce([{ host_id: validHostId }])
         .mockResolvedValueOnce([{ id: "outbox-canonical-1", host_id: validHostId }]),
       $executeRaw: vi.fn().mockResolvedValue(1),
     };
 
     const manager = new HostVrlManager({ db: {} as any });
-    const outboxId = await manager.enqueueRevocation(validHostId, validVoucherId, validReason, mockTx);
+    const outboxId = await manager.enqueueRevocation(
+      validHostId,
+      validVoucherId,
+      validReason,
+      mockTx,
+    );
 
     expect(outboxId).toBe("outbox-canonical-1");
   });
@@ -574,22 +592,31 @@ describe("C13-B: VRL Outbox Idempotency, Tenant Integrity & Error Opacity Unit T
 
   it("10. Idempotent retry: returns existing canonical record when Statement 1 encounters conflict", async () => {
     const mockTx: any = {
-      $queryRaw: vi.fn()
+      $queryRaw: vi
+        .fn()
         .mockResolvedValueOnce([{ host_id: validHostId }])
         .mockResolvedValueOnce([])
-        .mockResolvedValueOnce([{ id: "canonical-outbox-999", host_id: validHostId, status: "PENDING" }]),
+        .mockResolvedValueOnce([
+          { id: "canonical-outbox-999", host_id: validHostId, status: "PENDING" },
+        ]),
       $executeRaw: vi.fn().mockResolvedValue(1),
     };
 
     const manager = new HostVrlManager({ db: {} as any });
-    const outboxId = await manager.enqueueRevocation(validHostId, validVoucherId, validReason, mockTx);
+    const outboxId = await manager.enqueueRevocation(
+      validHostId,
+      validVoucherId,
+      validReason,
+      mockTx,
+    );
 
     expect(outboxId).toBe("canonical-outbox-999");
   });
 
   it("17. Canonical existing record with mismatched host_id is strictly rejected", async () => {
     const mockTx: any = {
-      $queryRaw: vi.fn()
+      $queryRaw: vi
+        .fn()
         .mockResolvedValueOnce([{ host_id: validHostId }])
         .mockResolvedValueOnce([])
         .mockResolvedValueOnce([
@@ -621,7 +648,8 @@ describe("C13-B: VRL Outbox Idempotency, Tenant Integrity & Error Opacity Unit T
 
   it("14. Canonical retrieval failure: raises structured conflict when Statement 1 conflicts and Statement 2 returns 0 rows", async () => {
     const mockTx: any = {
-      $queryRaw: vi.fn()
+      $queryRaw: vi
+        .fn()
         .mockResolvedValueOnce([{ host_id: validHostId }])
         .mockResolvedValueOnce([])
         .mockResolvedValueOnce([]),
@@ -660,7 +688,8 @@ describe("C13-B: VRL Outbox Idempotency, Tenant Integrity & Error Opacity Unit T
     for (const status of ["PENDING", "CLAIMED", "PUBLISHED"]) {
       let executedUpdates = 0;
       const mockTx: any = {
-        $queryRaw: vi.fn()
+        $queryRaw: vi
+          .fn()
           .mockResolvedValueOnce([{ host_id: validHostId }])
           .mockResolvedValueOnce([])
           .mockResolvedValueOnce([{ id: `canonical-${status}`, host_id: validHostId, status }]),
@@ -673,7 +702,12 @@ describe("C13-B: VRL Outbox Idempotency, Tenant Integrity & Error Opacity Unit T
       };
 
       const manager = new HostVrlManager({ db: {} as any });
-      const outboxId = await manager.enqueueRevocation(validHostId, validVoucherId, validReason, mockTx);
+      const outboxId = await manager.enqueueRevocation(
+        validHostId,
+        validVoucherId,
+        validReason,
+        mockTx,
+      );
 
       expect(outboxId).toBe(`canonical-${status}`);
       // Invariant: Idempotent lookup MUST NOT mutate or reset existing outbox status
@@ -911,7 +945,9 @@ describe("Correction B: Public Error Opacity & Response Serialization Tests", ()
       logger: throwingLogger as any,
     });
 
-    await expect(service.issueVoucherForConfirmedBooking(testBookingId)).rejects.toThrow(NotFoundError);
+    await expect(service.issueVoucherForConfirmedBooking(testBookingId)).rejects.toThrow(
+      NotFoundError,
+    );
   });
 });
 
@@ -991,14 +1027,13 @@ describe("Correction C: KMS Port Contract & Strongly-Typed Key Selection Tests",
     const result = await service.issueVoucherForConfirmedBooking("bk-1");
 
     expect(result.keyId).toBe("verified-key-id-99");
-    expect(signSpy).toHaveBeenCalledWith(
-      expect.objectContaining({ keyId: "verified-key-id-99" }),
-    );
+    expect(signSpy).toHaveBeenCalledWith(expect.objectContaining({ keyId: "verified-key-id-99" }));
   });
 
   it("Container wiring: getVoucherIssuanceService() uses strongly-typed getActiveKeyId() with zero 'as any'", async () => {
     process.env.SESSION_SECRET = "0123456789012345678901234567890123456789012345678901234567890123";
-    process.env.DATABASE_URL = "postgresql://lavivenzia:lavivenzia_local_dev@localhost:5432/lavivenzia";
+    process.env.DATABASE_URL =
+      "postgresql://lavivenzia:lavivenzia_local_dev@localhost:5432/lavivenzia";
     process.env.APP_URL = "http://localhost:3000";
     const { getVoucherIssuanceService } = await import("@/lib/container");
     const service = getVoucherIssuanceService();

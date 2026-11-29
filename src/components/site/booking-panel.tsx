@@ -10,7 +10,17 @@ import {
 } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { CalendarDays, Check, Clock, Minus, Plus, Printer, Ticket, Timer, Users } from "lucide-react";
+import {
+  CalendarDays,
+  Check,
+  Clock,
+  Minus,
+  Plus,
+  Printer,
+  Ticket,
+  Timer,
+  Users,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Alert, Skeleton } from "@/components/ui/feedback";
 import { ApiError, api } from "@/lib/api-client";
@@ -776,7 +786,9 @@ export function BookingPanel({
               disabled={!canSubmit(state)}
               onClick={handleReserveHold}
             >
-              {preview ? `Hold Seats · ${money(preview.totalMinor, preview.currency)}` : "Hold Seats"}
+              {preview
+                ? `Hold Seats · ${money(preview.totalMinor, preview.currency)}`
+                : "Hold Seats"}
             </Button>
           )}
           <span className="sr-only" role="status">
@@ -829,7 +841,9 @@ function PriceBreakdown({ quote }: { readonly quote: PriceQuote }) {
               ? `${money(line.unitPriceMinor, quote.currency)} × ${line.quantity} ${line.quantity === 1 ? "guest" : "guests"}`
               : `Private group of ${quote.guests}`}
           </dt>
-          <dd className="text-heading font-medium tabular-nums">{money(line.amountMinor, quote.currency)}</dd>
+          <dd className="text-heading font-medium tabular-nums">
+            {money(line.amountMinor, quote.currency)}
+          </dd>
         </div>
       ))}
       <div className="border-line flex items-baseline justify-between gap-4 border-t pt-3">
@@ -887,7 +901,10 @@ function Confirmation({
           <Check className="h-5 w-5" aria-hidden="true" />
         </span>
         <span className="eyebrow text-accent-ink">Payment Authorized (Test Mode)</span>
-        <h2 id="booking-confirmed" className="font-display text-heading text-[24px] leading-tight font-medium">
+        <h2
+          id="booking-confirmed"
+          className="font-display text-heading text-[24px] leading-tight font-medium"
+        >
           You&rsquo;re going.
         </h2>
       </div>
@@ -967,7 +984,12 @@ function VoucherRow({
   return (
     <div className="flex items-baseline justify-between gap-4">
       <dt className="text-fg-subtle shrink-0 font-light">{label}</dt>
-      <dd className={cn("text-heading text-right break-all font-medium", mono && "font-mono text-[12px] text-accent")}>
+      <dd
+        className={cn(
+          "text-heading text-right break-all font-medium",
+          mono && "font-mono text-[12px] text-accent",
+        )}
+      >
         {value}
       </dd>
     </div>

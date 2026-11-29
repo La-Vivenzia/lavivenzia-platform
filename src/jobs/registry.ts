@@ -67,7 +67,9 @@ export interface JobOptions {
  * a dead-letter destination is the requirement from DEVELOPMENT_WORKFLOW.md:
  * background work must not fail silently.
  */
-export const DEFAULT_JOB_OPTIONS: Required<Omit<JobOptions, "singletonKey">> & { singletonKey?: string } = {
+export const DEFAULT_JOB_OPTIONS: Required<Omit<JobOptions, "singletonKey">> & {
+  singletonKey?: string;
+} = {
   retryLimit: 5,
   retryDelaySeconds: 30,
   expireInSeconds: 120,
@@ -78,15 +80,14 @@ import {
   vrlPublicationSweepDefinition,
   vrlPublishHostDefinition,
 } from "@/modules/vrl/job-handlers";
-import {
-  voucherIssueBookingDefinition,
-} from "@/modules/voucher/job-handlers";
+import { voucherIssueBookingDefinition } from "@/modules/voucher/job-handlers";
 
 /**
  * Registered job definitions, in the order the worker subscribes to them.
  *
  * Jobs are declared centrally and gated at worker boot time (e.g. VRL_WORKER_ENABLED).
  */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const JOB_DEFINITIONS: readonly JobDefinition<any>[] = [
   vrlPublicationSweepDefinition,
   vrlPublishHostDefinition,

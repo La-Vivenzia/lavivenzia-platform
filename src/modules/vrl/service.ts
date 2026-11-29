@@ -47,9 +47,12 @@ export class HostVrlManager implements HostVrlPort {
     // prior to any microtask execution, transaction creation, or database client query dispatch.
     // Platform behavior: error.code === "VALIDATION_FAILED", httpStatus === 400
     if (
-      typeof hostId !== "string" || !hostId.trim() ||
-      typeof voucherId !== "string" || !voucherId.trim() ||
-      typeof reason !== "string" || !reason.trim()
+      typeof hostId !== "string" ||
+      !hostId.trim() ||
+      typeof voucherId !== "string" ||
+      !voucherId.trim() ||
+      typeof reason !== "string" ||
+      !reason.trim()
     ) {
       throw new ValidationError("hostId, voucherId, and reason are required");
     }
@@ -103,7 +106,10 @@ export class HostVrlManager implements HostVrlPort {
               "VRL cross-tenant revocation attempt rejected",
             );
           } catch (logErr) {
-            console.error("FATAL: Failed to emit internal security log for initial tenant mismatch:", logErr);
+            console.error(
+              "FATAL: Failed to emit internal security log for initial tenant mismatch:",
+              logErr,
+            );
           }
         }
 
@@ -201,7 +207,10 @@ export class HostVrlManager implements HostVrlPort {
             "VRL outbox canonical record retrieval failed after conflict resolution",
           );
         } catch (logErr) {
-          console.error("FATAL: Failed to emit internal log for canonical retrieval failure:", logErr);
+          console.error(
+            "FATAL: Failed to emit internal log for canonical retrieval failure:",
+            logErr,
+          );
         }
       }
 
@@ -299,10 +308,7 @@ export class HostVrlManager implements HostVrlPort {
       }
 
       // Check Gate 2: Cooldown active?
-      if (
-        hostState.cooldown_until &&
-        hostState.cooldown_until.getTime() > now.getTime()
-      ) {
+      if (hostState.cooldown_until && hostState.cooldown_until.getTime() > now.getTime()) {
         throw new ConflictError(
           `Host ${hostId} is in publication cooldown until ${hostState.cooldown_until.toISOString()}`,
           {
@@ -649,9 +655,7 @@ export class HostVrlManager implements HostVrlPort {
       }
 
       // 2. Lock Reservation (Rank 3 Lock)
-      const resRows = await tx.$queryRaw<
-        { id: string; status: string }[]
-      >`
+      const resRows = await tx.$queryRaw<{ id: string; status: string }[]>`
         SELECT id, status
         FROM vrl.vrl_reservations
         WHERE id = ${input.reservationId}::uuid
@@ -664,10 +668,9 @@ export class HostVrlManager implements HostVrlPort {
 
       const res = resRows[0];
       if (res.status !== "RESERVED") {
-        throw new ConflictError(
-          `Reservation cannot be failed because status is ${res.status}`,
-          { code: "VRL_RESERVATION_NOT_ACTIVE" },
-        );
+        throw new ConflictError(`Reservation cannot be failed because status is ${res.status}`, {
+          code: "VRL_RESERVATION_NOT_ACTIVE",
+        });
       }
 
       // 3. Mark Reservation as ABANDONED
@@ -703,7 +706,10 @@ export class HostVrlManager implements HostVrlPort {
       if (isPermanent) {
         cooldownUntil = VRL_PERMANENT_QUARANTINE_DATE;
       } else {
-        const backoffSeconds = Math.min(900, Math.round(baseBackoff * Math.pow(2, newFailures - 1)));
+        const backoffSeconds = Math.min(
+          900,
+          Math.round(baseBackoff * Math.pow(2, newFailures - 1)),
+        );
         const now = this.#now();
         cooldownUntil = new Date(now.getTime() + backoffSeconds * 1000);
       }

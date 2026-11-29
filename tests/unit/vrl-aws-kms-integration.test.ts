@@ -1,14 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
 import { generateKeyPairSync, verify as cryptoVerify, sign as cryptoSign } from "node:crypto";
 import {
-  KMSClient,
+  type KMSClient,
   MessageType,
   SignCommand,
   SigningAlgorithmSpec,
 } from "@aws-sdk/client-kms";
 import { AwsKmsAdapter } from "@/modules/voucher/kms-adapter";
 import { VrlPublicationWorker } from "@/modules/vrl/worker";
-import { HostVrlManager } from "@/modules/vrl/service";
+import type { HostVrlManager } from "@/modules/vrl/service";
 
 function createRealEd25519KeyPair() {
   const { privateKey, publicKey } = generateKeyPairSync("ed25519");
@@ -32,7 +32,11 @@ describe("C13-C Phase 2: VRL AWS KMS Integration Unit Tests", () => {
         capturedCommand = command;
         if (command instanceof SignCommand) {
           // PureEd25519 sign using real key to test verification compatibility
-          const sig = cryptoSign(null, Buffer.from(command.input.Message as Uint8Array), privateKey);
+          const sig = cryptoSign(
+            null,
+            Buffer.from(command.input.Message as Uint8Array),
+            privateKey,
+          );
           return {
             Signature: new Uint8Array(sig),
             KeyId: testArn,
@@ -83,7 +87,8 @@ describe("C13-C Phase 2: VRL AWS KMS Integration Unit Tests", () => {
       }),
       freezeSnapshot: vi.fn().mockResolvedValue({
         digest: "mock_sha256_digest_hex",
-        canonicalPayloadJson: '{"generatedAt":"2026-11-26T20:00:00.000Z","hostId":"99999999-9999-9999-9999-999999999999","revokedVouchers":[],"vrlVersion":1}',
+        canonicalPayloadJson:
+          '{"generatedAt":"2026-11-26T20:00:00.000Z","hostId":"99999999-9999-9999-9999-999999999999","revokedVouchers":[],"vrlVersion":1}',
         memberCount: 0,
       }),
       publishSnapshot: vi.fn().mockResolvedValue(undefined),
@@ -231,15 +236,17 @@ describe("C13-C Phase 2: VRL AWS KMS Integration Unit Tests", () => {
       $queryRaw: vi.fn().mockImplementation(async (sql: any) => {
         const str = String(sql?.strings ? sql.strings.join(" ") : sql);
         if (str.includes("vrl_host_states")) {
-          return [{
-            host_id: testHostId,
-            current_published_version: 0,
-            active_reservation_id: null,
-            active_reservation_expires_at: null,
-            fencing_token: 1,
-            consecutive_failures: 0,
-            cooldown_until: null,
-          }];
+          return [
+            {
+              host_id: testHostId,
+              current_published_version: 0,
+              active_reservation_id: null,
+              active_reservation_expires_at: null,
+              fencing_token: 1,
+              consecutive_failures: 0,
+              cooldown_until: null,
+            },
+          ];
         }
         if (str.includes("vrl_outbox_items")) return [{ count: 1n, id: "item-1" }];
         return [];
@@ -293,15 +300,17 @@ describe("C13-C Phase 2: VRL AWS KMS Integration Unit Tests", () => {
       $queryRaw: vi.fn().mockImplementation(async (sql: any) => {
         const str = String(sql?.strings ? sql.strings.join(" ") : sql);
         if (str.includes("vrl_host_states")) {
-          return [{
-            host_id: testHostId,
-            current_published_version: 0,
-            active_reservation_id: null,
-            active_reservation_expires_at: null,
-            fencing_token: 1,
-            consecutive_failures: 0,
-            cooldown_until: null,
-          }];
+          return [
+            {
+              host_id: testHostId,
+              current_published_version: 0,
+              active_reservation_id: null,
+              active_reservation_expires_at: null,
+              fencing_token: 1,
+              consecutive_failures: 0,
+              cooldown_until: null,
+            },
+          ];
         }
         if (str.includes("vrl_outbox_items")) return [{ count: 1n, id: "item-1" }];
         return [];
@@ -335,7 +344,8 @@ describe("C13-C Phase 2: VRL AWS KMS Integration Unit Tests", () => {
     expect(outcome).toBe("FAILED");
     expect(mockVrlManager.failActiveReservation).toHaveBeenCalledTimes(1);
 
-    const failReason = vi.mocked(mockVrlManager.failActiveReservation).mock.calls[0]![0].failureReason;
+    const failReason = vi.mocked(mockVrlManager.failActiveReservation).mock.calls[0]![0]
+      .failureReason;
     // Verify account ID is sanitized in error description
     expect(failReason).toContain("***");
     expect(failReason).not.toContain("123456789012");
@@ -359,15 +369,17 @@ describe("C13-C Phase 2: VRL AWS KMS Integration Unit Tests", () => {
       $queryRaw: vi.fn().mockImplementation(async (sql: any) => {
         const str = String(sql?.strings ? sql.strings.join(" ") : sql);
         if (str.includes("vrl_host_states")) {
-          return [{
-            host_id: testHostId,
-            current_published_version: 0,
-            active_reservation_id: null,
-            active_reservation_expires_at: null,
-            fencing_token: 1,
-            consecutive_failures: 0,
-            cooldown_until: null,
-          }];
+          return [
+            {
+              host_id: testHostId,
+              current_published_version: 0,
+              active_reservation_id: null,
+              active_reservation_expires_at: null,
+              fencing_token: 1,
+              consecutive_failures: 0,
+              cooldown_until: null,
+            },
+          ];
         }
         if (str.includes("vrl_outbox_items")) return [{ count: 1n, id: "item-1" }];
         return [];
@@ -400,10 +412,12 @@ describe("C13-C Phase 2: VRL AWS KMS Integration Unit Tests", () => {
     const outcome = await worker.processHost(testHostId);
     expect(outcome).toBe("FAILED");
     expect(mockVrlManager.failActiveReservation).toHaveBeenCalledTimes(1);
-    expect(vi.mocked(mockVrlManager.failActiveReservation).mock.calls[0]![0].failureReason).toContain(
-      "timed out",
-    );
-    expect(vi.mocked(mockVrlManager.failActiveReservation).mock.calls[0]![0].isPermanentFailure).toBe(false);
+    expect(
+      vi.mocked(mockVrlManager.failActiveReservation).mock.calls[0]![0].failureReason,
+    ).toContain("timed out");
+    expect(
+      vi.mocked(mockVrlManager.failActiveReservation).mock.calls[0]![0].isPermanentFailure,
+    ).toBe(false);
   });
 
   it("6. permanently quarantined host is automatically skipped on subsequent processing without retries", async () => {

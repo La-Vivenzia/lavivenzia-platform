@@ -1,19 +1,9 @@
 import type { PrismaClient } from "@/generated/prisma/client";
-import {
-  ConflictError,
-  NotFoundError,
-  ProviderTimeoutError,
-  ProviderUnavailableError,
-  ValidationError,
-  toAppError,
-} from "@/lib/errors";
+import { ProviderUnavailableError, ValidationError, toAppError } from "@/lib/errors";
 import type { Logger } from "pino";
-import type {
-  KmsSignerPort,
-  VrlPublicationWorkerPort,
-} from "./ports";
+import type { KmsSignerPort, VrlPublicationWorkerPort } from "./ports";
 import { VRL_PERMANENT_QUARANTINE_DATE } from "./ports";
-import { HostVrlManager } from "./service";
+import type { HostVrlManager } from "./service";
 
 export interface VrlPublicationWorkerDeps {
   readonly db: PrismaClient;
@@ -68,7 +58,8 @@ export class VrlPublicationWorker implements VrlPublicationWorkerPort {
     this.#leaseDurationSeconds = deps.leaseDurationSeconds ?? 60;
     this.#logger = deps.logger;
 
-    const keyId = deps.activeKeyId ?? (deps.kms.getActiveKeyId ? deps.kms.getActiveKeyId() : undefined);
+    const keyId =
+      deps.activeKeyId ?? (deps.kms.getActiveKeyId ? deps.kms.getActiveKeyId() : undefined);
     if (typeof keyId === "string" && keyId.trim()) {
       this.#activeKeyId = keyId.trim();
     } else {
@@ -215,7 +206,7 @@ export class VrlPublicationWorker implements VrlPublicationWorkerPort {
     const isExpired = Boolean(
       hostState.active_reservation_id &&
       hostState.active_reservation_expires_at &&
-      hostState.active_reservation_expires_at.getTime() <= now.getTime()
+      hostState.active_reservation_expires_at.getTime() <= now.getTime(),
     );
 
     if (!isExpired) {
@@ -226,7 +217,11 @@ export class VrlPublicationWorker implements VrlPublicationWorkerPort {
       `;
       const first = pendingRows[0];
       const pendingCount = first
-        ? (first.count !== undefined ? Number(first.count) : (pendingRows.length > 0 ? pendingRows.length : 0))
+        ? first.count !== undefined
+          ? Number(first.count)
+          : pendingRows.length > 0
+            ? pendingRows.length
+            : 0
         : 0;
       if (pendingCount === 0) {
         if (this.#logger) {
@@ -272,12 +267,18 @@ export class VrlPublicationWorker implements VrlPublicationWorkerPort {
           appErr.code === "CONFLICT"
         ) {
           if (this.#logger) {
-            this.#logger.warn({ hostId, err: appErr }, "VRL worker: Takeover raced with another worker, skipping");
+            this.#logger.warn(
+              { hostId, err: appErr },
+              "VRL worker: Takeover raced with another worker, skipping",
+            );
           }
           return "SKIPPED";
         }
         if (this.#logger) {
-          this.#logger.error({ hostId, err: appErr }, "VRL worker: Takeover failed due to unexpected error");
+          this.#logger.error(
+            { hostId, err: appErr },
+            "VRL worker: Takeover failed due to unexpected error",
+          );
         }
         return "FAILED";
       }
@@ -295,7 +296,10 @@ export class VrlPublicationWorker implements VrlPublicationWorkerPort {
         version = res.version;
       } catch (err) {
         const appErr = toAppError(err);
-        if (appErr.context?.code === "VRL_COOLDOWN_ACTIVE" || appErr.context?.code === "VRL_RESERVATION_ACTIVE") {
+        if (
+          appErr.context?.code === "VRL_COOLDOWN_ACTIVE" ||
+          appErr.context?.code === "VRL_RESERVATION_ACTIVE"
+        ) {
           return "SKIPPED";
         }
         throw err;
@@ -311,7 +315,7 @@ export class VrlPublicationWorker implements VrlPublicationWorkerPort {
 
     try {
       frozen = await this.#vrlManager.freezeSnapshot(reservationId);
-    } catch (freezeErr) {
+    } catch {
       // If freeze fails, mark reservation abandoned and back off
       await this.#failAndBackoff(hostId, reservationId, fencingToken, "Freeze membership failed");
       return "FAILED";
@@ -319,10 +323,7 @@ export class VrlPublicationWorker implements VrlPublicationWorkerPort {
 
     // 4. Cryptographic Signing via KMS (CRITICALLY: OUTSIDE DATABASE TRANSACTION)
     // At this point, freezeSnapshot's transaction has committed; no DB transaction is held open.
-    const canonicalMessageBytes = Buffer.from(
-      `LV_VRL_V1:${frozen.canonicalPayloadJson}`,
-      "utf8",
-    );
+    const canonicalMessageBytes = Buffer.from(`LV_VRL_V1:${frozen.canonicalPayloadJson}`, "utf8");
 
     // Enforce AWS KMS RAW message limit (4,096 bytes) per RFC 8032 PureEd25519 contract
     if (canonicalMessageBytes.length > 4096) {

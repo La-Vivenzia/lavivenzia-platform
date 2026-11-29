@@ -12,11 +12,7 @@ import {
   VoucherRetrievalService,
   type CustomerVoucherDTO,
 } from "@/modules/voucher/retrieval-service";
-import {
-  NotFoundError,
-  UnauthenticatedError,
-  ValidationError,
-} from "@/lib/errors";
+import { NotFoundError, UnauthenticatedError, ValidationError } from "@/lib/errors";
 import type { Principal } from "@/modules/auth/authorization";
 
 // ── Mock Auth Context ────────────────────────────────────────────────────────
@@ -105,7 +101,9 @@ describe("Customer Voucher Retrieval API (LA-12 Phase 2 Sprint 4 Step 2)", () =>
 
     it("2. Unauthenticated request is rejected (HTTP 401)", async () => {
       const { GET } = await import("@/app/api/v1/bookings/[id]/voucher/route");
-      mockRequirePrincipal.mockRejectedValueOnce(new UnauthenticatedError("Authentication required"));
+      mockRequirePrincipal.mockRejectedValueOnce(
+        new UnauthenticatedError("Authentication required"),
+      );
 
       const { request, context } = createGetRequest(BOOKING_A_ID);
       const response = await GET(request, context);
@@ -131,7 +129,10 @@ describe("Customer Voucher Retrieval API (LA-12 Phase 2 Sprint 4 Step 2)", () =>
     it("6. Nonexistent booking returns standardized response (HTTP 404)", async () => {
       const { GET } = await import("@/app/api/v1/bookings/[id]/voucher/route");
       mockGetCustomerVoucher.mockRejectedValueOnce(
-        new NotFoundError("Booking not found", { code: "BOOKING_NOT_FOUND", bookingId: BOOKING_A_ID }),
+        new NotFoundError("Booking not found", {
+          code: "BOOKING_NOT_FOUND",
+          bookingId: BOOKING_A_ID,
+        }),
       );
 
       const { request, context } = createGetRequest(BOOKING_A_ID);

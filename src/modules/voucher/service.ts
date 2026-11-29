@@ -1,6 +1,11 @@
 import { randomUUID } from "node:crypto";
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
-import { ConflictError, NotFoundError, ProviderUnavailableError, ValidationError } from "@/lib/errors";
+import {
+  ConflictError,
+  NotFoundError,
+  ProviderUnavailableError,
+  ValidationError,
+} from "@/lib/errors";
 import type { Logger } from "pino";
 import type { HostVrlPort } from "@/modules/vrl/ports";
 import type {
@@ -77,7 +82,9 @@ export class VoucherIssuanceService implements VoucherIssuancePort {
       !signResult.signature ||
       !(signResult.signature instanceof Uint8Array || Buffer.isBuffer(signResult.signature))
     ) {
-      throw new ProviderUnavailableError("KMS signing returned invalid signature format: expected Uint8Array");
+      throw new ProviderUnavailableError(
+        "KMS signing returned invalid signature format: expected Uint8Array",
+      );
     }
 
     if (signResult.signature.length !== 64) {
@@ -107,7 +114,10 @@ export class VoucherIssuanceService implements VoucherIssuancePort {
     if (!booking) {
       if (this.#logger) {
         try {
-          this.#logger.warn({ event: "VOUCHER_ISSUANCE_BOOKING_NOT_FOUND", bookingId }, "Booking not found for voucher issuance");
+          this.#logger.warn(
+            { event: "VOUCHER_ISSUANCE_BOOKING_NOT_FOUND", bookingId },
+            "Booking not found for voucher issuance",
+          );
         } catch (logErr) {
           console.error("FATAL: Failed to emit internal log for missing booking:", logErr);
         }
@@ -174,8 +184,7 @@ export class VoucherIssuanceService implements VoucherIssuancePort {
       expiresAt: expiresAt.toISOString(),
     };
 
-    const { canonicalJson, canonicalMessageBytes } =
-      computeVoucherCanonicalBytesAndDigest(claims);
+    const { canonicalJson, canonicalMessageBytes } = computeVoucherCanonicalBytesAndDigest(claims);
 
     const signResult = await this.#kms.sign({
       keyId: this.#activeKeyId,
@@ -265,7 +274,10 @@ export class VoucherIssuanceService implements VoucherIssuancePort {
       if (!booking) {
         if (this.#logger) {
           try {
-            this.#logger.warn({ event: "VOUCHER_REVOCATION_BOOKING_NOT_FOUND", bookingId }, "Booking not found for revocation");
+            this.#logger.warn(
+              { event: "VOUCHER_REVOCATION_BOOKING_NOT_FOUND", bookingId },
+              "Booking not found for revocation",
+            );
           } catch (logErr) {
             console.error("FATAL: Failed to emit internal log for missing booking:", logErr);
           }
@@ -277,12 +289,18 @@ export class VoucherIssuanceService implements VoucherIssuancePort {
       if (!existingVoucher) {
         if (this.#logger) {
           try {
-            this.#logger.warn({ event: "VOUCHER_REVOCATION_ACTIVE_NOT_FOUND", bookingId }, "No active voucher found to revoke");
+            this.#logger.warn(
+              { event: "VOUCHER_REVOCATION_ACTIVE_NOT_FOUND", bookingId },
+              "No active voucher found to revoke",
+            );
           } catch (logErr) {
             console.error("FATAL: Failed to emit internal log for missing voucher:", logErr);
           }
         }
-        throw new NotFoundError("No active voucher found to revoke", { code: "VOUCHER_NOT_FOUND", bookingId });
+        throw new NotFoundError("No active voucher found to revoke", {
+          code: "VOUCHER_NOT_FOUND",
+          bookingId,
+        });
       }
 
       // Step 0: Row-lock active voucher and verify it is still ISSUED (concurrency protection)
@@ -296,11 +314,18 @@ export class VoucherIssuanceService implements VoucherIssuancePort {
         if (this.#logger) {
           try {
             this.#logger.warn(
-              { event: "VOUCHER_REVOCATION_CONCURRENCY_CONFLICT", voucherId: existingVoucher.id, status: lockedRows[0]?.status },
+              {
+                event: "VOUCHER_REVOCATION_CONCURRENCY_CONFLICT",
+                voucherId: existingVoucher.id,
+                status: lockedRows[0]?.status,
+              },
               "Voucher is no longer active for revocation",
             );
           } catch (logErr) {
-            console.error("FATAL: Failed to emit internal log for voucher concurrency conflict:", logErr);
+            console.error(
+              "FATAL: Failed to emit internal log for voucher concurrency conflict:",
+              logErr,
+            );
           }
         }
         throw new ConflictError("Voucher is no longer active", {
@@ -371,7 +396,10 @@ export class VoucherIssuanceService implements VoucherIssuancePort {
     if (!booking) {
       if (this.#logger) {
         try {
-          this.#logger.warn({ event: "VOUCHER_REPLACEMENT_BOOKING_NOT_FOUND", bookingId }, "Booking not found for replacement");
+          this.#logger.warn(
+            { event: "VOUCHER_REPLACEMENT_BOOKING_NOT_FOUND", bookingId },
+            "Booking not found for replacement",
+          );
         } catch (logErr) {
           console.error("FATAL: Failed to emit internal log for missing booking:", logErr);
         }
@@ -383,7 +411,11 @@ export class VoucherIssuanceService implements VoucherIssuancePort {
       if (this.#logger) {
         try {
           this.#logger.warn(
-            { event: "VOUCHER_REPLACEMENT_INVALID_BOOKING_STATUS", bookingId, status: booking.status },
+            {
+              event: "VOUCHER_REPLACEMENT_INVALID_BOOKING_STATUS",
+              bookingId,
+              status: booking.status,
+            },
             "Cannot replace voucher for unconfirmed booking",
           );
         } catch (logErr) {
@@ -401,12 +433,18 @@ export class VoucherIssuanceService implements VoucherIssuancePort {
     if (!currentVoucher) {
       if (this.#logger) {
         try {
-          this.#logger.warn({ event: "VOUCHER_REPLACEMENT_ACTIVE_NOT_FOUND", bookingId }, "No active voucher found to replace");
+          this.#logger.warn(
+            { event: "VOUCHER_REPLACEMENT_ACTIVE_NOT_FOUND", bookingId },
+            "No active voucher found to replace",
+          );
         } catch (logErr) {
           console.error("FATAL: Failed to emit internal log for missing voucher:", logErr);
         }
       }
-      throw new NotFoundError("No active voucher found to replace", { code: "VOUCHER_NOT_FOUND", bookingId });
+      throw new NotFoundError("No active voucher found to replace", {
+        code: "VOUCHER_NOT_FOUND",
+        bookingId,
+      });
     }
 
     const newVoucherId = randomUUID();
@@ -425,8 +463,7 @@ export class VoucherIssuanceService implements VoucherIssuancePort {
       expiresAt: expiresAt.toISOString(),
     };
 
-    const { canonicalJson, canonicalMessageBytes } =
-      computeVoucherCanonicalBytesAndDigest(claims);
+    const { canonicalJson, canonicalMessageBytes } = computeVoucherCanonicalBytesAndDigest(claims);
 
     // Cryptographic signing remains OUTSIDE the database transaction
     const signResult = await this.#kms.sign({
@@ -453,11 +490,18 @@ export class VoucherIssuanceService implements VoucherIssuancePort {
         if (this.#logger) {
           try {
             this.#logger.warn(
-              { event: "VOUCHER_REPLACEMENT_CONCURRENCY_CONFLICT", voucherId: currentVoucher.id, status: lockedRows[0]?.status },
+              {
+                event: "VOUCHER_REPLACEMENT_CONCURRENCY_CONFLICT",
+                voucherId: currentVoucher.id,
+                status: lockedRows[0]?.status,
+              },
               "Voucher is no longer active for replacement",
             );
           } catch (logErr) {
-            console.error("FATAL: Failed to emit internal log for voucher concurrency conflict:", logErr);
+            console.error(
+              "FATAL: Failed to emit internal log for voucher concurrency conflict:",
+              logErr,
+            );
           }
         }
         throw new ConflictError("Voucher is no longer active", {

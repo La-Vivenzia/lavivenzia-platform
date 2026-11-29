@@ -249,7 +249,9 @@ export class PrismaKmsKeyRegistry implements KmsKeyRegistryPort {
           activatedAt: now,
           ...(newKey.publicKeySpki ? { publicKeySpki: newKey.publicKeySpki } : {}),
           ...(newKey.publicKeyRaw ? { publicKeyRaw: newKey.publicKeyRaw } : {}),
-          ...(newKey.publicKeyFingerprint ? { publicKeyFingerprint: newKey.publicKeyFingerprint } : {}),
+          ...(newKey.publicKeyFingerprint
+            ? { publicKeyFingerprint: newKey.publicKeyFingerprint }
+            : {}),
         },
         create: {
           kid: newKey.kid,
@@ -330,7 +332,24 @@ export class PrismaKmsKeyRegistry implements KmsKeyRegistryPort {
     return this.activateKey(kid);
   }
 
-  #mapRecord(r: any): DurableKeyRecord {
+  #mapRecord(r: {
+    id: string;
+    kid: string;
+    kmsArn: string;
+    keySpec: string;
+    signingAlgorithm: string;
+    publicKeySpki: string | null;
+    publicKeyRaw: string | null;
+    publicKeyFingerprint: string | null;
+    status: string;
+    isActive: boolean;
+    createdAt: Date;
+    activatedAt?: Date | null;
+    rotatedAt?: Date | null;
+    revokedAt?: Date | null;
+    revocationReason?: string | null;
+    updatedAt: Date;
+  }): DurableKeyRecord {
     return {
       id: r.id,
       kid: r.kid,

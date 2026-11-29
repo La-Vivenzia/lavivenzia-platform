@@ -36,9 +36,9 @@ describe("C13-C: Host VRL Cooldown and Failure Recovery Unit Tests", () => {
       now: () => fixedNow,
     });
 
-    await expect(
-      manager.reserveSnapshot(dummyHostId, dummyWorkerId, 60),
-    ).rejects.toThrow(ConflictError);
+    await expect(manager.reserveSnapshot(dummyHostId, dummyWorkerId, 60)).rejects.toThrow(
+      ConflictError,
+    );
 
     try {
       await manager.reserveSnapshot(dummyHostId, dummyWorkerId, 60);
@@ -77,9 +77,9 @@ describe("C13-C: Host VRL Cooldown and Failure Recovery Unit Tests", () => {
       now: () => fixedNow,
     });
 
-    await expect(
-      manager.reserveSnapshot(dummyHostId, dummyWorkerId, 60),
-    ).rejects.toThrow(ConflictError);
+    await expect(manager.reserveSnapshot(dummyHostId, dummyWorkerId, 60)).rejects.toThrow(
+      ConflictError,
+    );
 
     try {
       await manager.reserveSnapshot(dummyHostId, dummyWorkerId, 60);
@@ -118,9 +118,9 @@ describe("C13-C: Host VRL Cooldown and Failure Recovery Unit Tests", () => {
       now: () => fixedNow,
     });
 
-    await expect(
-      manager.reserveSnapshot(dummyHostId, dummyWorkerId, 60),
-    ).rejects.toThrow(ConflictError);
+    await expect(manager.reserveSnapshot(dummyHostId, dummyWorkerId, 60)).rejects.toThrow(
+      ConflictError,
+    );
 
     try {
       await manager.reserveSnapshot(dummyHostId, dummyWorkerId, 60);
@@ -363,7 +363,8 @@ describe("C13-C: Host VRL Cooldown and Failure Recovery Unit Tests", () => {
 
   it("isHostQuarantined returns true only for far-future quarantine dates", async () => {
     const mockDb: any = {
-      $queryRaw: vi.fn()
+      $queryRaw: vi
+        .fn()
         .mockResolvedValueOnce([{ cooldown_until: new Date("9999-12-31T23:59:59.999Z") }])
         .mockResolvedValueOnce([{ cooldown_until: new Date(Date.now() + 60000) }])
         .mockResolvedValueOnce([{ cooldown_until: null }]),

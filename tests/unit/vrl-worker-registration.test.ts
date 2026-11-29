@@ -1,9 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import {
-  JOB_NAMES,
-  JOB_DEFINITIONS,
-  DEFAULT_JOB_OPTIONS,
-} from "@/jobs/registry";
+import { JOB_NAMES, JOB_DEFINITIONS, DEFAULT_JOB_OPTIONS } from "@/jobs/registry";
 import {
   VrlPublicationSweepPayloadSchema,
   VrlPublishHostPayloadSchema,
@@ -101,7 +97,8 @@ describe("C13-C Phase 2: VRL Worker Registration & Job Definition Unit Tests", (
 
   it("8. Container provides singleton worker instance when initialized", async () => {
     process.env.SESSION_SECRET = "0123456789012345678901234567890123456789012345678901234567890123";
-    process.env.DATABASE_URL = "postgresql://lavivenzia:lavivenzia_local_dev@localhost:5432/lavivenzia";
+    process.env.DATABASE_URL =
+      "postgresql://lavivenzia:lavivenzia_local_dev@localhost:5432/lavivenzia";
     process.env.APP_URL = "http://localhost:3000";
 
     const { getVrlPublicationWorker } = await import("@/lib/container");
@@ -113,7 +110,8 @@ describe("C13-C Phase 2: VRL Worker Registration & Job Definition Unit Tests", (
 
   it("9. vrlPublicationSweepHandler executes batch processing and logs results", async () => {
     process.env.SESSION_SECRET = "0123456789012345678901234567890123456789012345678901234567890123";
-    process.env.DATABASE_URL = "postgresql://lavivenzia:lavivenzia_local_dev@localhost:5432/lavivenzia";
+    process.env.DATABASE_URL =
+      "postgresql://lavivenzia:lavivenzia_local_dev@localhost:5432/lavivenzia";
     process.env.APP_URL = "http://localhost:3000";
 
     const { getVrlPublicationWorker } = await import("@/lib/container");
@@ -147,7 +145,8 @@ describe("C13-C Phase 2: VRL Worker Registration & Job Definition Unit Tests", (
 
   it("10. vrlPublishHostHandler executes targeted single-host processing and logs outcome", async () => {
     process.env.SESSION_SECRET = "0123456789012345678901234567890123456789012345678901234567890123";
-    process.env.DATABASE_URL = "postgresql://lavivenzia:lavivenzia_local_dev@localhost:5432/lavivenzia";
+    process.env.DATABASE_URL =
+      "postgresql://lavivenzia:lavivenzia_local_dev@localhost:5432/lavivenzia";
     process.env.APP_URL = "http://localhost:3000";
 
     const { getVrlPublicationWorker } = await import("@/lib/container");

@@ -40,10 +40,7 @@ export const GET = withRoute(async (request: Request) => {
   const result = await getDoorValidationService().getPublicVerificationKeys(shiftToken);
 
   const response = jsonResponse(result);
-  response.headers.set(
-    "Cache-Control",
-    "private, no-cache, no-store, max-age=0, must-revalidate",
-  );
+  response.headers.set("Cache-Control", "private, no-cache, no-store, max-age=0, must-revalidate");
   response.headers.set("Pragma", "no-cache");
   return response;
 });

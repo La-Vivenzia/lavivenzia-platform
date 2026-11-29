@@ -59,9 +59,7 @@ describe("Voucher Issue Booking Background Job", () => {
     });
 
     it("rejects non-UUID bookingId", () => {
-      expect(() =>
-        voucherIssueBookingDefinition.parse({ bookingId: "invalid-id" }),
-      ).toThrow();
+      expect(() => voucherIssueBookingDefinition.parse({ bookingId: "invalid-id" })).toThrow();
     });
 
     it("rejects missing bookingId", () => {
@@ -121,9 +119,7 @@ describe("Voucher Issue Booking Background Job", () => {
     });
 
     it("rethrows transient KMS timeout so pg-boss applies retry policy", async () => {
-      mockIssueVoucher.mockRejectedValueOnce(
-        new ProviderTimeoutError("AWS KMS sign timed out"),
-      );
+      mockIssueVoucher.mockRejectedValueOnce(new ProviderTimeoutError("AWS KMS sign timed out"));
 
       await expect(
         voucherIssueBookingHandler({ bookingId: validBookingId }, context),
@@ -131,9 +127,7 @@ describe("Voucher Issue Booking Background Job", () => {
     });
 
     it("rethrows transient KMS unavailability so pg-boss applies retry policy", async () => {
-      mockIssueVoucher.mockRejectedValueOnce(
-        new ProviderUnavailableError("AWS KMS throttled"),
-      );
+      mockIssueVoucher.mockRejectedValueOnce(new ProviderUnavailableError("AWS KMS throttled"));
 
       await expect(
         voucherIssueBookingHandler({ bookingId: validBookingId }, context),
@@ -151,9 +145,7 @@ describe("Voucher Issue Booking Background Job", () => {
     });
 
     it("rethrows NotFoundError when booking does not exist", async () => {
-      mockIssueVoucher.mockRejectedValueOnce(
-        new NotFoundError("Booking not found"),
-      );
+      mockIssueVoucher.mockRejectedValueOnce(new NotFoundError("Booking not found"));
 
       await expect(
         voucherIssueBookingHandler({ bookingId: validBookingId }, context),

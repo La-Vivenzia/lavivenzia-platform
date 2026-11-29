@@ -71,9 +71,7 @@ export interface DoorValidationPort {
    * Validates shift token, verifies Ed25519 cryptographic signature, checks revocation,
    * locks voucher FOR UPDATE, burns voucher to REDEEMED, and updates Attendance.
    */
-  validateAndRedeemVoucher(
-    input: ValidateAndRedeemVoucherInput,
-  ): Promise<ValidateAndRedeemResult>;
+  validateAndRedeemVoucher(input: ValidateAndRedeemVoucherInput): Promise<ValidateAndRedeemResult>;
 
   /**
    * Validates an 8-hour door shift session token.

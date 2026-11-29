@@ -1,10 +1,4 @@
-import {
-  createPublicKey,
-  generateKeyPairSync,
-  sign,
-  verify,
-  type KeyObject,
-} from "node:crypto";
+import { createPublicKey, generateKeyPairSync, sign, verify, type KeyObject } from "node:crypto";
 import {
   CreateAliasCommand,
   CreateKeyCommand,
@@ -84,10 +78,7 @@ export class LocalEd25519KmsAdapter implements KeyManagementServicePort {
     return this.#activeKeyId;
   }
 
-  async sign(input: {
-    readonly keyId: string;
-    readonly message: Uint8Array;
-  }): Promise<{
+  async sign(input: { readonly keyId: string; readonly message: Uint8Array }): Promise<{
     readonly signature: Uint8Array;
     readonly keyId: string;
     readonly algorithm: string;
@@ -392,7 +383,7 @@ export class AwsKmsAdapter implements KeyManagementServicePort {
   }
 
   #handleAwsKmsError(err: unknown, targetArn: string, operation: string): never {
-    const e = err as any;
+    const e = err as { name?: string; code?: string; message?: string } | undefined;
     const errorName = e?.name ?? e?.code ?? "UnknownAwsKmsError";
     const errorMessage = e?.message ?? String(err);
     const sanitizedArn = this.#sanitizeArn(targetArn);
@@ -415,10 +406,11 @@ export class AwsKmsAdapter implements KeyManagementServicePort {
     }
 
     if (errorName === "NotFoundException") {
-      throw new NotFoundError(
-        `AWS KMS key not found for ${operation}: ${sanitizedArn}`,
-        { operation, targetArn: sanitizedArn, awsError: errorName },
-      );
+      throw new NotFoundError(`AWS KMS key not found for ${operation}: ${sanitizedArn}`, {
+        operation,
+        targetArn: sanitizedArn,
+        awsError: errorName,
+      });
     }
 
     if (
@@ -438,22 +430,21 @@ export class AwsKmsAdapter implements KeyManagementServicePort {
       errorMessage.toLowerCase().includes("timeout") ||
       errorMessage.toLowerCase().includes("timed out")
     ) {
-      throw new ProviderTimeoutError(
-        `AWS KMS request timed out during ${operation}`,
-        { operation, targetArn: sanitizedArn, awsError: errorName },
-      );
+      throw new ProviderTimeoutError(`AWS KMS request timed out during ${operation}`, {
+        operation,
+        targetArn: sanitizedArn,
+        awsError: errorName,
+      });
     }
 
-    throw new ProviderUnavailableError(
-      `AWS KMS ${operation} failed: ${errorMessage}`,
-      { operation, targetArn: sanitizedArn, awsError: errorName },
-    );
+    throw new ProviderUnavailableError(`AWS KMS ${operation} failed: ${errorMessage}`, {
+      operation,
+      targetArn: sanitizedArn,
+      awsError: errorName,
+    });
   }
 
-  async sign(input: {
-    readonly keyId: string;
-    readonly message: Uint8Array;
-  }): Promise<{
+  async sign(input: { readonly keyId: string; readonly message: Uint8Array }): Promise<{
     readonly signature: Uint8Array;
     readonly keyId: string;
     readonly algorithm: string;
@@ -541,7 +532,7 @@ export class AwsKmsAdapter implements KeyManagementServicePort {
     }
 
     // Check durable registry if available
-    let durableRecord: any;
+    let durableRecord: DurableKeyRecord | null = null;
     if (this.#registry) {
       durableRecord = await this.#registry.getKeyByKid(keyId);
       if (durableRecord) {
@@ -624,10 +615,9 @@ export class AwsKmsAdapter implements KeyManagementServicePort {
         format: "der",
         type: "spki",
       });
-    } catch (err: any) {
-      throw new ValidationError(
-        `Failed to parse Ed25519 SPKI public key from AWS KMS: ${err.message}`,
-      );
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      throw new ValidationError(`Failed to parse Ed25519 SPKI public key from AWS KMS: ${msg}`);
     }
 
     const info: PublicKeyInfo = {
@@ -876,8 +866,7 @@ export class AwsKmsAdapter implements KeyManagementServicePort {
       newArn = created.arn;
     }
 
-    const newKid =
-      options?.newKid ?? `kms-ed25519-v${this.#keyRecords.size + 1}-${Date.now()}`;
+    const newKid = options?.newKid ?? `kms-ed25519-v${this.#keyRecords.size + 1}-${Date.now()}`;
 
     // If durable registry is configured, execute the recoverable distributed rotation workflow
     if (this.#registry) {
@@ -994,11 +983,7 @@ export class AwsKmsAdapter implements KeyManagementServicePort {
       const resp = await this.#client.send(describeCmd);
       const state = resp.KeyMetadata?.KeyState;
       const enabled = resp.KeyMetadata?.Enabled;
-      if (
-        state === KeyState.Disabled ||
-        state === KeyState.PendingDeletion ||
-        enabled === false
-      ) {
+      if (state === KeyState.Disabled || state === KeyState.PendingDeletion || enabled === false) {
         throw new ProviderUnavailableError(
           `AWS KMS key "${this.#sanitizeArn(record.kmsArn)}" is in invalid state "${state ?? "Disabled"}" (Enabled: ${enabled}). Refusing activation.`,
           { targetArn: this.#sanitizeArn(record.kmsArn), keyState: state },

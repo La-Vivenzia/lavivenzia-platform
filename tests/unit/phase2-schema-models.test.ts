@@ -185,8 +185,12 @@ describe("Phase 2 Prisma Schema Architecture", () => {
       const body = match![1];
 
       expect(body).toContain('bookingId String        @map("booking_id") @db.Uuid');
-      expect(body).toContain('replacesVoucherId   String?   @unique @map("replaces_voucher_id") @db.Uuid');
-      expect(body).toContain('replacedByVoucherId String?   @unique @map("replaced_by_voucher_id") @db.Uuid');
+      expect(body).toContain(
+        'replacesVoucherId   String?   @unique @map("replaces_voucher_id") @db.Uuid',
+      );
+      expect(body).toContain(
+        'replacedByVoucherId String?   @unique @map("replaced_by_voucher_id") @db.Uuid',
+      );
       expect(body).toContain('keyId     String        @map("key_id")');
       expect(body).toContain('qrPayload String        @map("qr_payload") @db.Text');
       expect(body).toContain("signature String");

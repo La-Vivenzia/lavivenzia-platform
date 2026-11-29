@@ -67,7 +67,9 @@ describe("RefundExecutionWorker Unit Tests", () => {
       },
       $transaction: vi.fn().mockImplementation(async (cb) => cb(mockDb)),
       $executeRaw: vi.fn().mockResolvedValue(1),
-      $queryRaw: vi.fn().mockResolvedValue([{ id: currentTask.id, attempts: (currentTask.attempts || 0) + 1 }]),
+      $queryRaw: vi
+        .fn()
+        .mockResolvedValue([{ id: currentTask.id, attempts: (currentTask.attempts || 0) + 1 }]),
       getCapturedTaskData: () => capturedTaskData,
       getCapturedPaymentData: () => capturedPaymentData,
       getCurrentTask: () => currentTask,
@@ -298,7 +300,9 @@ describe("RefundExecutionWorker Unit Tests", () => {
 
   it("7. Finding 2: handles Razorpay HTTP 409 when refund is currently being processed", async () => {
     const mockDb = createMockDb();
-    const err409: any = new Error("An identical request is currently being processed, please try again in a while");
+    const err409: any = new Error(
+      "An identical request is currently being processed, please try again in a while",
+    );
     err409.status = 409;
     err409.code = "IDEMPOTENCY_CONFLICT";
 

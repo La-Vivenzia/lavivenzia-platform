@@ -7,16 +7,13 @@ import {
   KeyState,
   KeySpec,
   KeyUsageType,
-  KMSClient,
+  type KMSClient,
   SignCommand,
   SigningAlgorithmSpec,
   UpdateAliasCommand,
 } from "@aws-sdk/client-kms";
 import { testDb } from "./helpers";
-import {
-  PrismaKmsKeyRegistry,
-  computePublicKeyFingerprint,
-} from "@/modules/voucher/key-registry";
+import { PrismaKmsKeyRegistry, computePublicKeyFingerprint } from "@/modules/voucher/key-registry";
 import { AwsKmsAdapter } from "@/modules/voucher/kms-adapter";
 import { ConflictError, NotFoundError, ProviderUnavailableError } from "@/lib/errors";
 
@@ -670,9 +667,9 @@ describe("Durable KMS Key Registry & Concurrency Integration Tests (Port 5435)",
     expect(revokedRecord?.revocationReason).toBe("Security audit revocation test");
 
     // Signing must be rejected with ProviderUnavailableError
-    await expect(
-      adapter.sign({ keyId: kid, message: Buffer.from("msg") }),
-    ).rejects.toThrow(ProviderUnavailableError);
+    await expect(adapter.sign({ keyId: kid, message: Buffer.from("msg") })).rejects.toThrow(
+      ProviderUnavailableError,
+    );
 
     // Verification must return false
     const msg = Buffer.from("Test Voucher Payload");
