@@ -11,10 +11,10 @@ import type { ReactNode } from "react";
 type AlertTone = "info" | "success" | "warning" | "danger";
 
 const ALERT_TONES: Record<AlertTone, string> = {
-  info: "border-line-strong bg-surface-sunken text-text",
-  success: "border-success/25 bg-success-wash text-success",
-  warning: "border-warning/25 bg-warning-wash text-warning",
-  danger: "border-danger/25 bg-danger-wash text-danger",
+  info: "border-line-strong bg-surface-2/40 text-fg",
+  success: "border-success/30 bg-success/15 text-success dark:text-emerald-300",
+  warning: "border-warning/30 bg-warning/15 text-warning dark:text-amber-300",
+  danger: "border-danger/30 bg-danger/15 text-danger dark:text-rose-300",
 };
 
 export function Alert({

@@ -23,10 +23,10 @@ import type {
  */
 
 const CONTROL =
-  "w-full bg-transparent px-0 py-2 text-[15px] text-text placeholder:text-text-subtle/70 " +
-  "border-0 border-b border-line-strong rounded-none transition-colors duration-200 " +
-  "ease-[var(--ease-out-soft)] hover:border-text-subtle focus:border-gold focus:outline-none " +
-  "disabled:text-text-subtle disabled:border-line disabled:cursor-not-allowed";
+  "w-full bg-transparent px-0 py-2 text-[15px] text-fg placeholder:text-fg-subtle/70 " +
+  "border-0 border-b border-line rounded-none transition-colors duration-200 " +
+  "ease-[var(--ease-out-soft)] hover:border-fg-subtle focus:border-accent focus:outline-none " +
+  "disabled:text-fg-subtle disabled:border-line disabled:cursor-not-allowed";
 
 const CONTROL_ERROR = "border-danger hover:border-danger focus:border-danger";
 
@@ -58,7 +58,7 @@ export function Field({ label, required, help, error, hint, children }: FieldShe
       <div className="flex items-baseline justify-between gap-4">
         <label
           htmlFor={id}
-          className="text-[12px] font-medium tracking-[0.08em] uppercase text-text-muted"
+          className="text-[12px] font-medium tracking-[0.08em] uppercase text-fg-muted"
         >
           {label}
           {required ? (
@@ -72,13 +72,13 @@ export function Field({ label, required, help, error, hint, children }: FieldShe
             </>
           ) : null}
         </label>
-        {hint ? <span className="text-[11px] text-text-subtle">{hint}</span> : null}
+        {hint ? <span className="text-[11px] text-fg-subtle">{hint}</span> : null}
       </div>
 
       {children({ id, describedBy })}
 
       {help ? (
-        <p id={helpId} className="text-[12px] leading-relaxed text-text-subtle">
+        <p id={helpId} className="text-[12px] leading-relaxed text-fg-subtle">
           {help}
         </p>
       ) : null}
