@@ -459,6 +459,17 @@ export default async function ExperienceDetailPage({
                 <BookingPanel
                   slug={experience.slug}
                   title={experience.title}
+                  hostName={experience.host.displayName}
+                  venueAddress={
+                    [
+                      experience.addressLine,
+                      experience.city,
+                      experience.region,
+                      experience.postalCode,
+                    ]
+                      .filter(Boolean)
+                      .join(", ") || undefined
+                  }
                   basePriceMinor={experience.basePriceMinor}
                   currency={experience.currency}
                   pricingUnit={experience.pricingUnit}
