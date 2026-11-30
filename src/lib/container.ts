@@ -39,6 +39,8 @@ import { getLogger } from "@/lib/logger";
 import { AnthropicLlmAdapter } from "@/adapters/llm/anthropic";
 import { GeminiLlmAdapter, resolveGeminiApiKey } from "@/adapters/llm/gemini";
 import { RazorpayAdapter } from "@/adapters/payments/razorpay";
+import { DemoPaymentGatewayAdapter } from "@/adapters/payments/demo";
+import type { PaymentGatewayPort } from "@/ports/payments";
 import type { EmailPort, SendEmailResult } from "@/ports/email";
 import type { StoragePort } from "@/ports/storage";
 import type { MapsPort } from "@/ports/maps";
@@ -426,6 +428,28 @@ export function getRazorpayAdapter(): RazorpayAdapter {
   return razorpayAdapter;
 }
 
+let demoPaymentGateway: DemoPaymentGatewayAdapter | undefined;
+
+export function getDemoPaymentGateway(): DemoPaymentGatewayAdapter {
+  demoPaymentGateway ??= new DemoPaymentGatewayAdapter();
+  return demoPaymentGateway;
+}
+
+/**
+ * Returns the configured Razorpay adapter when keys are present,
+ * or gracefully falls back to the DemoPaymentGatewayAdapter for zero-key local simulation.
+ */
+export function getEffectivePaymentGateway(): PaymentGatewayPort {
+  const hasRazorpayKeys =
+    Boolean(env.RAZORPAY_KEY_ID?.trim()) && Boolean(env.RAZORPAY_KEY_SECRET?.trim());
+
+  if (hasRazorpayKeys && env.BOOKING_CHECKOUT !== "demo") {
+    return getRazorpayAdapter();
+  }
+
+  return getDemoPaymentGateway();
+}
+
 let checkoutOrdersService: CheckoutOrdersService | undefined;
 
 /**
@@ -437,7 +461,7 @@ let checkoutOrdersService: CheckoutOrdersService | undefined;
 export function getCheckoutOrdersService(): CheckoutOrdersService {
   checkoutOrdersService ??= new CheckoutOrdersService({
     repository: new PrismaCheckoutOrdersRepository(prisma),
-    gateway: getRazorpayAdapter(),
+    gateway: getEffectivePaymentGateway(),
     logger: getLogger(),
     keyId: env.RAZORPAY_KEY_ID,
   });

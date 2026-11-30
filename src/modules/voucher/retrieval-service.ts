@@ -1,6 +1,7 @@
 import type { PrismaClient } from "@/generated/prisma/client";
 import { NotFoundError, ValidationError } from "@/lib/errors";
 import type { Logger } from "pino";
+import { renderSVG } from "uqr";
 
 /**
  * Public Customer-Facing Voucher Representation (LA-12 Phase 2 Sprint 4 Step 2).
@@ -12,6 +13,7 @@ import type { Logger } from "pino";
  * - serialNumber: Alias for human-readable reference / serial
  * - status: Voucher status ("ISSUED", "REDEEMED", "EXPIRED")
  * - qrPayload: Compact signed QR payload ("LV1.<kid>.<payload>.<sig>")
+ * - qrDataUri: Optional SVG Data URI for instantaneous visual QR presentation
  * - issuedAt: UTC ISO 8601 issuance timestamp
  * - expiresAt: UTC ISO 8601 admission validity cutoff timestamp
  *
@@ -30,6 +32,7 @@ export interface CustomerVoucherDTO {
   readonly serialNumber: string;
   readonly status: string;
   readonly qrPayload: string;
+  readonly qrDataUri?: string;
   readonly issuedAt: string;
   readonly expiresAt: string;
 }
@@ -172,6 +175,14 @@ export class VoucherRetrievalService {
 
     // Return the un-superseded voucher with its persisted status (ISSUED, EXPIRED, or REDEEMED).
     // Invariant: Pure read-only operation; never silently mutates status in the database.
+    let qrDataUri: string | undefined;
+    try {
+      const svg = renderSVG(latestVoucher.qrPayload);
+      qrDataUri = `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+    } catch {
+      // Non-fatal: visual SVG generation does not block payload retrieval
+    }
+
     return {
       id: latestVoucher.id,
       bookingId: latestVoucher.bookingId,
@@ -179,6 +190,7 @@ export class VoucherRetrievalService {
       serialNumber: booking.bookingReference,
       status: latestVoucher.status,
       qrPayload: latestVoucher.qrPayload,
+      qrDataUri,
       issuedAt: latestVoucher.issuedAt.toISOString(),
       expiresAt: latestVoucher.expiresAt.toISOString(),
     };
