@@ -1108,12 +1108,17 @@ function Confirmation({
           </dl>
         </div>
 
-        <div className="flex flex-col gap-2 sm:flex-row lg:flex-col">
-          <Button variant="secondary" className="w-full" onClick={() => window.print()}>
+        <div className="flex flex-col gap-2.5 sm:flex-row lg:flex-col pt-2">
+          <Button
+            variant="gold"
+            size="lg"
+            className="w-full font-semibold shadow-raise text-[13px] tracking-wider"
+            onClick={() => window.print()}
+          >
             <Printer className="h-4 w-4" aria-hidden="true" />
             Print confirmation
           </Button>
-          <Button variant="ghost" className="w-full" onClick={onStartOver}>
+          <Button variant="inverse" size="lg" className="w-full font-medium" onClick={onStartOver}>
             Book another experience
           </Button>
         </div>
