@@ -3,7 +3,10 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { testDb, testEmail, cleanupUsers } from "./helpers";
 import { WebhookEventProcessor } from "@/modules/booking/webhook-processor";
 import { WebhookLeaseManager } from "@/modules/booking/webhook-lease-manager";
-import type { WebhookPaymentGatewayPort } from "@/modules/booking/webhook-ports";
+import type {
+  WebhookJobQueuePort,
+  WebhookPaymentGatewayPort,
+} from "@/modules/booking/webhook-ports";
 import type {
   ProviderOrderDetails,
   ProviderPaymentDetails,
@@ -108,6 +111,39 @@ describe("Webhook Event Processing & Reconciliation Integration Tests (PostgreSQ
     return { hostUser, host, experience, slot, traveller, booking, payment, orderId };
   }
 
+  function createTestQueue(): WebhookJobQueuePort & {
+    readonly jobs: Array<{
+      readonly name: string;
+      readonly data: object;
+      readonly options?: {
+        db?: unknown;
+        singletonKey?: string;
+        retryLimit?: number;
+        retryDelay?: number;
+        expireInSeconds?: number;
+      };
+    }>;
+  } {
+    const jobs: Array<{
+      readonly name: string;
+      readonly data: object;
+      readonly options?: {
+        db?: unknown;
+        singletonKey?: string;
+        retryLimit?: number;
+        retryDelay?: number;
+        expireInSeconds?: number;
+      };
+    }> = [];
+    return {
+      jobs,
+      send: async (name, data, options) => {
+        jobs.push({ name, data, options });
+        return `job_${jobs.length}`;
+      },
+    };
+  }
+
   function createTestGateway(
     overrides?: Partial<WebhookPaymentGatewayPort>,
   ): WebhookPaymentGatewayPort {
@@ -204,10 +240,12 @@ describe("Webhook Event Processing & Reconciliation Integration Tests (PostgreSQ
         }),
       });
 
+      const queue = createTestQueue();
       const processor = new WebhookEventProcessor({
         db: testDb,
         leaseManager,
         gateway,
+        queue,
         workerId: "worker-int-1",
       });
 
@@ -241,6 +279,14 @@ describe("Webhook Event Processing & Reconciliation Integration Tests (PostgreSQ
       expect(eventRecord?.status).toBe("PROCESSED");
       expect(eventRecord?.errorMessage).toBeNull();
       expect(eventRecord?.processedAt).not.toBeNull();
+
+      // 5. Voucher issuance job is enqueued exactly once
+      expect(queue.jobs).toHaveLength(1);
+      expect(queue.jobs[0]).toMatchObject({
+        name: "voucher.issue.booking",
+        data: { bookingId: booking.id },
+        options: { singletonKey: `voucher-issue-${booking.id}` },
+      });
     },
   );
 
@@ -282,10 +328,12 @@ describe("Webhook Event Processing & Reconciliation Integration Tests (PostgreSQ
         }),
       });
 
+      const queue = createTestQueue();
       const processor1 = new WebhookEventProcessor({
         db: testDb,
         leaseManager,
         gateway,
+        queue,
         workerId: "worker-int-dup-1",
       });
 
@@ -293,6 +341,7 @@ describe("Webhook Event Processing & Reconciliation Integration Tests (PostgreSQ
         db: testDb,
         leaseManager,
         gateway,
+        queue,
         workerId: "worker-int-dup-2",
       });
 
@@ -317,6 +366,13 @@ describe("Webhook Event Processing & Reconciliation Integration Tests (PostgreSQ
 
       const updatedBooking = await testDb.booking.findUnique({ where: { id: booking.id } });
       expect(updatedBooking?.status).toBe("CONFIRMED");
+
+      // Concurrent duplicate deliveries must enqueue voucher issuance exactly once
+      expect(queue.jobs).toHaveLength(1);
+      expect(queue.jobs[0]).toMatchObject({
+        name: "voucher.issue.booking",
+        data: { bookingId: booking.id },
+      });
     },
   );
 
@@ -348,10 +404,12 @@ describe("Webhook Event Processing & Reconciliation Integration Tests (PostgreSQ
 
       const signature = signPayload(rawBody);
       const gateway = createTestGateway();
+      const queue = createTestQueue();
       const processor = new WebhookEventProcessor({
         db: testDb,
         leaseManager,
         gateway,
+        queue,
         workerId: "worker-int-auth",
       });
 
@@ -372,6 +430,7 @@ describe("Webhook Event Processing & Reconciliation Integration Tests (PostgreSQ
       // Reserved count remains 0
       const updatedSlot = await testDb.experienceSlot.findUnique({ where: { id: slot.id } });
       expect(updatedSlot?.reservedCount).toBe(0);
+      expect(queue.jobs).toHaveLength(0);
     },
   );
 
@@ -405,10 +464,12 @@ describe("Webhook Event Processing & Reconciliation Integration Tests (PostgreSQ
 
       const signature = signPayload(rawBody);
       const gateway = createTestGateway();
+      const queue = createTestQueue();
       const processor = new WebhookEventProcessor({
         db: testDb,
         leaseManager,
         gateway,
+        queue,
         workerId: "worker-int-fail",
       });
 
@@ -429,6 +490,7 @@ describe("Webhook Event Processing & Reconciliation Integration Tests (PostgreSQ
       // Capacity must never decrement
       const updatedSlot = await testDb.experienceSlot.findUnique({ where: { id: slot.id } });
       expect(updatedSlot?.reservedCount).toBe(0);
+      expect(queue.jobs).toHaveLength(0);
     },
   );
 
@@ -465,10 +527,12 @@ describe("Webhook Event Processing & Reconciliation Integration Tests (PostgreSQ
 
       const signature = signPayload(rawBody);
       const gateway = createTestGateway();
+      const queue = createTestQueue();
       const processor = new WebhookEventProcessor({
         db: testDb,
         leaseManager,
         gateway,
+        queue,
         workerId: "worker-int-late-1",
       });
 
@@ -488,6 +552,14 @@ describe("Webhook Event Processing & Reconciliation Integration Tests (PostgreSQ
       // No refund task created
       const refundTasks = await testDb.refundTask.findMany({ where: { paymentId: payment.id } });
       expect(refundTasks).toHaveLength(0);
+
+      // Voucher issuance job is enqueued exactly once for late confirmation
+      expect(queue.jobs).toHaveLength(1);
+      expect(queue.jobs[0]).toMatchObject({
+        name: "voucher.issue.booking",
+        data: { bookingId: booking.id },
+        options: { singletonKey: `voucher-issue-${booking.id}` },
+      });
     },
   );
 

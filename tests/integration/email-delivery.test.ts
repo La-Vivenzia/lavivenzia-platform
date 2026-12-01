@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Logger } from "pino";
 import type { SendEmailCommand, SendEmailCommandOutput } from "@aws-sdk/client-sesv2";
-import { TEST_EMAIL_DOMAIN, testDb, testEmail } from "./helpers";
+import { testDb, testEmail } from "./helpers";
 import { AuthService, type RequestContext } from "@/modules/auth/service";
 import {
   createAuditRepository,
@@ -74,12 +74,24 @@ function freshIp(): string {
   return `198.51.100.${(ipCounter % 250) + 1}`;
 }
 
+const createdEmails: string[] = [];
+
+function trackedEmail(prefix: string): string {
+  const email = testEmail(`email-delivery-${prefix}`);
+  createdEmails.push(email);
+  return email;
+}
+
 afterEach(async () => {
-  await testDb.user.deleteMany({
-    where: { email: { endsWith: TEST_EMAIL_DOMAIN, mode: "insensitive" } },
-  });
-  await testDb.otpChallenge.deleteMany({
-    where: { email: { endsWith: TEST_EMAIL_DOMAIN, mode: "insensitive" } },
+  if (createdEmails.length === 0) return;
+  const emails = createdEmails.splice(0, createdEmails.length);
+  await testDb.$transaction(async (tx) => {
+    await tx.otpChallenge.deleteMany({
+      where: { email: { in: emails } },
+    });
+    await tx.user.deleteMany({
+      where: { email: { in: emails } },
+    });
   });
 });
 
@@ -97,7 +109,7 @@ describe("login code delivery through the email port", () => {
   });
 
   it("puts the issued code into the message body", async () => {
-    const email = testEmail("traveller");
+    const email = trackedEmail("traveller");
     await auth.register({ email, role: "traveller", context: context(freshIp()) });
 
     await auth.requestLoginOtp({ email, context: context(freshIp()) });
@@ -112,7 +124,7 @@ describe("login code delivery through the email port", () => {
     // The end-to-end assertion: the code in the email is the code the verify
     // path accepts. A rendering or generation mismatch fails here and nowhere
     // else.
-    const email = testEmail("traveller");
+    const email = trackedEmail("traveller");
     await auth.register({ email, role: "traveller", context: context(freshIp()) });
     await auth.requestLoginOtp({ email, context: context(freshIp()) });
 
@@ -130,7 +142,7 @@ describe("login code delivery through the email port", () => {
   });
 
   it("states the same expiry the challenge was actually given", async () => {
-    const email = testEmail("traveller");
+    const email = trackedEmail("traveller");
     await auth.register({ email, role: "traveller", context: context(freshIp()) });
 
     const before = Date.now();
@@ -149,12 +161,12 @@ describe("login code delivery through the email port", () => {
   it("sends nothing for an address with no account", async () => {
     // The enumeration guarantee reaches the transport, not just the response:
     // an attacker probing addresses must not be able to trigger mail.
-    await auth.requestLoginOtp({ email: testEmail("nobody"), context: context(freshIp()) });
+    await auth.requestLoginOtp({ email: trackedEmail("nobody"), context: context(freshIp()) });
     expect(log.lines).toHaveLength(0);
   });
 
   it("sends nothing for an account that signs in with a password", async () => {
-    const email = testEmail("host");
+    const email = trackedEmail("host");
     await auth.register({
       email,
       password: "a-sufficiently-long-password",
@@ -187,7 +199,7 @@ describe("provider failure during login", () => {
 
   it("surfaces the failure rather than reporting a code that was never sent", async () => {
     const auth = makeService(failingSes());
-    const email = testEmail("traveller");
+    const email = trackedEmail("traveller");
     await auth.register({ email, role: "traveller", context: context(freshIp()) });
 
     await expect(auth.requestLoginOtp({ email, context: context(freshIp()) })).rejects.toThrow(
@@ -197,7 +209,7 @@ describe("provider failure during login", () => {
 
   it("leaves the challenge behind, so a retry supersedes it rather than stacking", async () => {
     const auth = makeService(failingSes());
-    const email = testEmail("traveller");
+    const email = trackedEmail("traveller");
     await auth.register({ email, role: "traveller", context: context(freshIp()) });
 
     await auth.requestLoginOtp({ email, context: context(freshIp()) }).catch(() => undefined);

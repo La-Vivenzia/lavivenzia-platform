@@ -344,9 +344,9 @@ describe("VRL Option C PostgreSQL 16 Integration Tests (Port 5435)", () => {
         GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA "vrl" TO lavivenzia_app_role;
       `);
 
+      const testPort = process.env.TEST_DATABASE_PORT ?? "5435";
       const appPool = new Pool({
-        connectionString:
-          "postgresql://lavivenzia_app_role:app_secure_pass_123@localhost:5435/lavivenzia_test",
+        connectionString: `postgresql://lavivenzia_app_role:app_secure_pass_123@localhost:${testPort}/lavivenzia_test`,
       });
 
       try {
