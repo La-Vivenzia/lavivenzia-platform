@@ -443,6 +443,18 @@ export function getEffectivePaymentGateway(): PaymentGatewayPort {
   const hasRazorpayKeys =
     Boolean(env.RAZORPAY_KEY_ID?.trim()) && Boolean(env.RAZORPAY_KEY_SECRET?.trim());
 
+  if (env.NODE_ENV === "production") {
+    if (env.BOOKING_CHECKOUT === "demo") {
+      throw new ValidationError("Demo payment gateway is strictly prohibited in production.");
+    }
+    if (!hasRazorpayKeys) {
+      throw new ValidationError(
+        "Razorpay credentials (RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET) are required in production.",
+      );
+    }
+    return getRazorpayAdapter();
+  }
+
   if (hasRazorpayKeys && env.BOOKING_CHECKOUT !== "demo") {
     return getRazorpayAdapter();
   }
@@ -614,6 +626,12 @@ let kmsPort: KeyManagementServicePort | undefined;
  */
 export function getKmsPort(): KeyManagementServicePort {
   if (!kmsPort) {
+    if (env.NODE_ENV === "production" && env.VOUCHER_KMS_PROVIDER !== "aws") {
+      throw new ValidationError(
+        "LocalEd25519KmsAdapter is strictly prohibited in production; configure VOUCHER_KMS_PROVIDER=aws.",
+      );
+    }
+
     if (env.VOUCHER_KMS_PROVIDER === "aws") {
       const activeArn = env.VRL_KMS_KEY_ARN ?? env.AWS_KMS_KEY_ARN;
       if (!activeArn) {

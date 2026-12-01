@@ -231,21 +231,21 @@ export const isTest = env.NODE_ENV === "test";
  *
  * Called from src/instrumentation.ts and from the worker entrypoint.
  */
-export function assertDeploymentInvariants(): void {
-  if (env.NODE_ENV !== "production") return;
+export function assertDeploymentInvariants(targetEnv: Env = env): void {
+  if (targetEnv.NODE_ENV !== "production") return;
 
   const problems: string[] = [];
 
-  if (env.APP_URL.startsWith("http://")) {
+  if (targetEnv.APP_URL.startsWith("http://")) {
     problems.push("APP_URL must use https in production");
   }
-  if (!env.DIRECT_DATABASE_URL) {
+  if (!targetEnv.DIRECT_DATABASE_URL) {
     problems.push("DIRECT_DATABASE_URL is required in production for migrations");
   }
-  if (env.SESSION_SECRET.startsWith("replace-me")) {
+  if (targetEnv.SESSION_SECRET.startsWith("replace-me")) {
     problems.push("SESSION_SECRET is still the placeholder value from .env.example");
   }
-  if (env.EMAIL_TRANSPORT === "console") {
+  if (targetEnv.EMAIL_TRANSPORT === "console") {
     // The console transport reports success while sending nothing, and writes
     // login codes into a retained log. In production that is both an outage
     // travellers cannot see and a credential disclosure.
@@ -253,21 +253,41 @@ export function assertDeploymentInvariants(): void {
       "EMAIL_TRANSPORT must be 'resend' or 'ses' in production; 'console' sends no mail",
     );
   }
-  if (env.EMAIL_TRANSPORT === "resend" && !env.RESEND_API_KEY) {
+  if (targetEnv.EMAIL_TRANSPORT === "resend" && !targetEnv.RESEND_API_KEY) {
     problems.push("RESEND_API_KEY is required in production when EMAIL_TRANSPORT=resend");
   }
-  if (!env.EMAIL_FROM) {
+  if (!targetEnv.EMAIL_FROM) {
     problems.push(
       "EMAIL_FROM is required in production (an address on a domain verified with the configured provider)",
     );
   }
-  if (env.MEDIA_STORAGE !== "s3") {
+  if (targetEnv.MEDIA_STORAGE !== "s3") {
     problems.push(
       "MEDIA_STORAGE must be 's3' in production; local uploads are lost when the container is replaced",
     );
   }
-  if (env.MEDIA_STORAGE === "s3" && !env.S3_MEDIA_BUCKET) {
+  if (targetEnv.MEDIA_STORAGE === "s3" && !targetEnv.S3_MEDIA_BUCKET) {
     problems.push("S3_MEDIA_BUCKET is required when MEDIA_STORAGE is 's3'");
+  }
+  if (targetEnv.BOOKING_CHECKOUT === "demo") {
+    problems.push("BOOKING_CHECKOUT=demo is prohibited in production");
+  }
+  if (!targetEnv.RAZORPAY_KEY_ID?.trim() || !targetEnv.RAZORPAY_KEY_SECRET?.trim()) {
+    problems.push("RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET are required in production");
+  }
+  if (!targetEnv.RAZORPAY_WEBHOOK_SECRET?.trim()) {
+    problems.push("RAZORPAY_WEBHOOK_SECRET is required in production");
+  }
+  if (targetEnv.VOUCHER_KMS_PROVIDER !== "aws") {
+    problems.push(
+      "VOUCHER_KMS_PROVIDER must be 'aws' in production; 'local' uses ephemeral in-memory keys",
+    );
+  }
+  if (
+    targetEnv.VOUCHER_KMS_PROVIDER === "aws" &&
+    !(targetEnv.VRL_KMS_KEY_ARN?.trim() || targetEnv.AWS_KMS_KEY_ARN?.trim())
+  ) {
+    problems.push("AWS_KMS_KEY_ARN (or VRL_KMS_KEY_ARN) is required in production");
   }
 
   if (problems.length > 0) {
