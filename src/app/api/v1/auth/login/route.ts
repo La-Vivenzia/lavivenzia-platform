@@ -6,8 +6,8 @@ import {
   getRequestContext,
   withCookie,
 } from "@/lib/auth-context";
-import { getAuthService } from "@/lib/container";
-import { ensureOnboardingNotifications } from "@/modules/notifications/service";
+import { getAuthService, getNotificationService } from "@/lib/container";
+import { getLogger } from "@/lib/logger";
 import { loginSchema } from "../_schemas";
 
 /** POST /api/v1/auth/login — password authentication for hosts and admins. */
@@ -24,7 +24,17 @@ export const POST = withRoute(async (request) => {
   });
 
   // Automatically ensure welcome notification and onboarding/Journey Pass experience (LA-22)
-  ensureOnboardingNotifications(session.userId);
+  try {
+    await getNotificationService().ensureOnboardingNotifications(session.userId);
+  } catch (error: unknown) {
+    getLogger().warn(
+      {
+        userId: session.userId,
+        reason: error instanceof Error ? error.message : "unknown error",
+      },
+      "onboarding notifications were not seeded on login",
+    );
+  }
 
   // A fresh token is minted on every login, so a session fixed before
   // authentication cannot survive it (session fixation).

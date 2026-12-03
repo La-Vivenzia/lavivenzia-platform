@@ -4,11 +4,11 @@ import { jsonResponse, parseJsonBody, withRoute } from "@/lib/http";
 import {
   getCheckoutService,
   getCompanionService,
+  getNotificationService,
   sendBookingConfirmationEmail,
 } from "@/lib/container";
 import { getLogger } from "@/lib/logger";
 import { enforceIpRateLimit } from "@/lib/rate-limit";
-import { emitNotification } from "@/modules/notifications/service";
 
 export const dynamic = "force-dynamic";
 
@@ -37,7 +37,7 @@ const ConfirmBody = z.object({
  * payment signature against the order the server created.
  *
  * On success:
- * 1. Automatically emits an in-app BOOKING_CONFIRMED notification.
+ * 1. Automatically emits an in-app booking_confirmed notification.
  * 2. Automatically sends a luxury-branded booking confirmation email.
  * 3. Automatically dispatches nearby curated recommendations based on the active zone.
  */
@@ -51,17 +51,23 @@ export const POST = withRoute<RouteContext>(async (request, { params }) => {
   const body = await parseJsonBody(request, ConfirmBody);
   const confirmation = await getCheckoutService().confirm(slug, body);
 
-  // 1. Emit an in-app booking_confirmed notification
+  // 1. Emit an in-app booking_confirmed notification (best-effort, non-fatal)
   try {
-    emitNotification({
+    await getNotificationService().emitNotification({
       userId: principal.userId,
       type: "booking_confirmed",
       title: `Booking Confirmed: ${confirmation.experience.title}`,
       body: `Your reservation with ${confirmation.experience.hostName} is confirmed. Reference: ${confirmation.reference}.`,
       actionUrl: `/experiences/${slug}`,
     });
-  } catch {
-    // Non-fatal — the confirmation is already returned to the client.
+  } catch (error: unknown) {
+    getLogger().warn(
+      {
+        reference: confirmation.reference,
+        reason: error instanceof Error ? error.message : "unknown error",
+      },
+      "booking confirmation notification was not emitted",
+    );
   }
 
   // 2. Automatically send booking confirmation email to traveler

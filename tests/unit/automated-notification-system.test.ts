@@ -9,23 +9,16 @@ import type { BookingConfirmation } from "@/modules/booking/contract";
 import { quoteBooking } from "@/modules/booking/pricing";
 import { CompanionService } from "@/modules/companion/service";
 import { DiscoveryService } from "@/modules/discovery/service";
+import { findJourney } from "@/modules/journeys/data";
 import { createPilotDiscoveryRepository } from "@/adapters/persistence/prisma/pilot-discovery-fallback";
 import {
   EMAIL_TEMPLATE_IDS,
   LUXURY_BRAND,
   renderEmailTemplate,
 } from "@/modules/notifications/email-templates";
-import {
-  _clearStore,
-  getUnreadCount,
-  listNotifications,
-  markAsRead,
-} from "@/modules/notifications/repository";
-import {
-  emitNotification,
-  ensureOnboardingNotifications,
-  getNotificationsForUser,
-} from "@/modules/notifications/service";
+import { createInMemoryNotificationRepository } from "@/modules/notifications/repository";
+import { NotificationService } from "@/modules/notifications/service";
+import type { Notification } from "@/modules/notifications/types";
 import type { EmailMessage, EmailPort } from "@/ports/email";
 
 interface TestEmailPort extends EmailPort {
@@ -87,12 +80,18 @@ const SAMPLE_CONFIRMATION: BookingConfirmation = {
 };
 
 describe("LA-22: Automated Email & Notification System", () => {
+  let store: Map<string, Notification>;
+  let notificationRepo: ReturnType<typeof createInMemoryNotificationRepository>;
+  let notificationService: NotificationService;
+
   beforeEach(() => {
-    _clearStore();
+    store = new Map<string, Notification>();
+    notificationRepo = createInMemoryNotificationRepository(store);
+    notificationService = new NotificationService({ repository: notificationRepo });
   });
 
   afterEach(() => {
-    _clearStore();
+    store.clear();
   });
 
   /* -------------------------------------------------- 1. Booking Confirmation */
@@ -155,8 +154,8 @@ describe("LA-22: Automated Email & Notification System", () => {
 
   /* --------------------------------------------- 2. In-App Notifications */
   describe("Requirement 2: In-App BOOKING_CONFIRMED Notifications", () => {
-    it("emits in-app notification of type booking_confirmed with action URL", () => {
-      const notification = emitNotification({
+    it("emits in-app notification of type booking_confirmed with action URL", async () => {
+      const notification = await notificationService.emitNotification({
         userId: "patron-456",
         type: "booking_confirmed",
         title: "Booking Confirmed: Toit Brewery Craft Tasting",
@@ -168,13 +167,13 @@ describe("LA-22: Automated Email & Notification System", () => {
       expect(notification.type).toBe("booking_confirmed");
       expect(notification.readAt).toBeNull();
 
-      const userNotifications = listNotifications("patron-456");
+      const userNotifications = await notificationRepo.listForUser("patron-456");
       expect(userNotifications).toHaveLength(1);
       expect(userNotifications[0]!.title).toContain("Booking Confirmed");
-      expect(getUnreadCount("patron-456")).toBe(1);
+      expect(await notificationRepo.getUnreadCount("patron-456")).toBe(1);
 
-      markAsRead(notification.id, "patron-456");
-      expect(getUnreadCount("patron-456")).toBe(0);
+      await notificationRepo.markAsRead(notification.id, "patron-456");
+      expect(await notificationRepo.getUnreadCount("patron-456")).toBe(0);
     });
   });
 
@@ -190,6 +189,7 @@ describe("LA-22: Automated Email & Notification System", () => {
         catalogue,
         email,
         appUrl: "https://lavivenzia.test",
+        emitNotification: (params) => notificationService.emitNotification(params),
       });
 
       const userId = "patron-in-kalyani";
@@ -205,7 +205,7 @@ describe("LA-22: Automated Email & Notification System", () => {
       expect(result.active.zone).toBe("Kalyani Nagar");
       expect(result.recommendations.length).toBeGreaterThan(0);
 
-      const notifications = listNotifications(userId);
+      const notifications = await notificationRepo.listForUser(userId);
       expect(notifications).toHaveLength(1);
       expect(notifications[0]!.type).toBe("concierge_update");
       expect(notifications[0]!.title).toContain("Kalyani Nagar");
@@ -252,9 +252,9 @@ describe("LA-22: Automated Email & Notification System", () => {
 
   /* ------------------------------------- 4. Curated Itinerary Save */
   describe("Requirement 4: Curated Itinerary Save Notification & Email", () => {
-    it("emits in-app notification when a traveler saves a curated itinerary", () => {
+    it("emits in-app notification when a traveler saves a curated itinerary", async () => {
       const userId = "traveler-itinerary-user";
-      const notification = emitNotification({
+      const notification = await notificationService.emitNotification({
         userId,
         type: "journey_pass",
         title: "Curated Itinerary Saved: Starlit Romance",
@@ -263,7 +263,7 @@ describe("LA-22: Automated Email & Notification System", () => {
       });
 
       expect(notification.type).toBe("journey_pass");
-      const list = listNotifications(userId);
+      const list = await notificationRepo.listForUser(userId);
       expect(list).toHaveLength(1);
       expect(list[0]!.title).toContain("Curated Itinerary Saved");
     });
@@ -271,11 +271,11 @@ describe("LA-22: Automated Email & Notification System", () => {
 
   /* ----------------------- 5. Registration / First Sign-In Onboarding */
   describe("Requirement 5: Registration / First Sign-In Welcome & Journey Pass", () => {
-    it("automatically creates welcome and onboarding Journey Pass notifications", () => {
+    it("automatically creates welcome and onboarding Journey Pass notifications", async () => {
       const newUserId = "new-user-registered-101";
 
-      ensureOnboardingNotifications(newUserId);
-      const inbox = getNotificationsForUser(newUserId);
+      await notificationService.ensureOnboardingNotifications(newUserId);
+      const inbox = await notificationService.getNotificationsForUser(newUserId);
 
       expect(inbox.notifications.length).toBeGreaterThanOrEqual(2);
       expect(inbox.unreadCount).toBeGreaterThanOrEqual(2);
@@ -287,17 +287,18 @@ describe("LA-22: Automated Email & Notification System", () => {
       const pass = inbox.notifications.find((n) => n.type === "journey_pass");
       expect(pass).toBeDefined();
       expect(pass?.title).toContain("Inaugural Journey Pass");
-      expect(pass?.actionUrl).toBe("/journeys/east-pune-twilight");
+      expect(pass?.actionUrl).toBe("/journeys/nocturne-epicurean");
+      expect(findJourney("nocturne-epicurean")).toBeDefined();
     });
 
-    it("is strictly idempotent and does not duplicate seeds on second login", () => {
+    it("is strictly idempotent and does not duplicate seeds on second login", async () => {
       const userId = "returning-patron-202";
 
-      ensureOnboardingNotifications(userId);
-      const count1 = listNotifications(userId).length;
+      await notificationService.ensureOnboardingNotifications(userId);
+      const count1 = (await notificationRepo.listForUser(userId)).length;
 
-      ensureOnboardingNotifications(userId);
-      const count2 = listNotifications(userId).length;
+      await notificationService.ensureOnboardingNotifications(userId);
+      const count2 = (await notificationRepo.listForUser(userId)).length;
 
       expect(count2).toBe(count1);
     });

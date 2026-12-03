@@ -1,12 +1,15 @@
 import { z } from "zod";
 
 import { getPrincipal } from "@/lib/auth-context";
-import { getJourneyPassService, sendJourneyPassEmail } from "@/lib/container";
+import {
+  getJourneyPassService,
+  getNotificationService,
+  sendJourneyPassEmail,
+} from "@/lib/container";
 import { jsonResponse, parseJsonBody, withRoute } from "@/lib/http";
 import { getLogger } from "@/lib/logger";
 import { enforceIpRateLimit } from "@/lib/rate-limit";
 import { JOURNEY_HOLDER_MAX, JOURNEY_PARTY_MAX } from "@/modules/booking/journey-pass-contract";
-import { emitNotification } from "@/modules/notifications/service";
 
 export const dynamic = "force-dynamic";
 
@@ -61,15 +64,21 @@ export const POST = withRoute<RouteContext>(async (request, { params }) => {
 
   if (principal) {
     try {
-      emitNotification({
+      await getNotificationService().emitNotification({
         userId: principal.userId,
-        type: "booking_confirmed",
-        title: `Booking Confirmed: ${pass.journey.title}`,
-        body: `Your Journey Pass #${pass.reference} for ${pass.partySize} ${pass.partySize === 1 ? "guest" : "guests"} is confirmed. Secret door keyword: ${pass.secretKeyword}.`,
+        type: "journey_pass",
+        title: `Digital VIP Pass Issued: ${pass.journey.title}`,
+        body: `Your digital pass (${pass.reference}) is ready for your upcoming curated evening.`,
         actionUrl: `/journeys/${encodeURIComponent(pass.journey.id)}`,
       });
-    } catch {
-      // Non-fatal — pass is already issued.
+    } catch (error: unknown) {
+      getLogger().warn(
+        {
+          reference: pass.reference,
+          reason: error instanceof Error ? error.message : "unknown error",
+        },
+        "journey pass notification was not emitted",
+      );
     }
 
     void sendJourneyPassEmail(principal.email, pass).catch((error: unknown) => {

@@ -1,7 +1,8 @@
-import { requirePrincipal } from "@/lib/auth-context";
-import { jsonResponse, withRoute } from "@/lib/http";
+import { assertSameOrigin, requirePrincipal } from "@/lib/auth-context";
+import { getNotificationService } from "@/lib/container";
+import { env } from "@/lib/env";
 import { NotFoundError } from "@/lib/errors";
-import { markNotificationRead } from "@/modules/notifications/service";
+import { jsonResponse, withRoute } from "@/lib/http";
 
 export const dynamic = "force-dynamic";
 
@@ -17,10 +18,11 @@ interface RouteContext {
  * rather than a 403 to avoid confirming that the notification exists.
  */
 export const POST = withRoute<RouteContext>(async (_request, { params }) => {
+  await assertSameOrigin(env.APP_URL);
   const principal = await requirePrincipal();
   const { id } = await params;
 
-  const updated = markNotificationRead(id, principal.userId);
+  const updated = await getNotificationService().markNotificationRead(id, principal.userId);
   if (!updated) {
     throw new NotFoundError(`Notification ${id} not found.`, { id });
   }

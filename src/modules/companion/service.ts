@@ -3,7 +3,6 @@ import { CURATION_TRACK_LABELS, type CurationTrack } from "@/modules/discovery/c
 import type { ExperienceDetail, ExperienceSummary } from "@/modules/discovery/ports";
 import { VIBE_OPTIONS, type TravelPreferences } from "@/modules/user-profile/profile";
 import { favouredTracks, tasteAffinity } from "@/modules/viveniq/tracks";
-import { emitNotification } from "@/modules/notifications/service";
 import type {
   CompanionDependencies,
   CompanionDispatchInput,
@@ -266,9 +265,9 @@ export class CompanionService {
       }
 
       // Automatically emit in-app notification when userId is present (LA-22)
-      if (input.userId) {
+      if (input.userId && this.#deps.emitNotification) {
         try {
-          emitNotification({
+          await this.#deps.emitNotification({
             userId: input.userId,
             type: "concierge_update",
             title: `Curated Near ${result.active.zone}: Butler Recommendations`,

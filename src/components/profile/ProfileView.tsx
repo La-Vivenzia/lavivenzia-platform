@@ -277,7 +277,9 @@ export function ProfileView({ initialProfile, initialSessions }: ProfileViewProp
                   unoptimized
                 />
               ) : (
-                <span className="font-display text-accent-ink dark:text-gold-light">{initials}</span>
+                <span className="font-display text-accent-ink dark:text-gold-light">
+                  {initials}
+                </span>
               )}
             </div>
 
@@ -396,403 +398,407 @@ export function ProfileView({ initialProfile, initialSessions }: ProfileViewProp
         {/* Tab 1: Personal Details */}
         {activeTab === "personal" && (
           <form onSubmit={handleSavePersonal} className="flex w-full flex-col gap-6">
-          <div className="flex flex-col gap-1">
-            <h2 className="font-display text-xl text-heading">Personal Details</h2>
-            <p className="text-[13px] text-fg-subtle font-light">
-              Your name, contact coordinates, and the narrative you share with hosts across Pune.
-            </p>
-          </div>
-
-          {profileAlert && (
-            <Alert tone={profileAlert.tone}>
-              <p>{profileAlert.message}</p>
-            </Alert>
-          )}
-
-          <div className="flex flex-col gap-5 rounded-card border border-line bg-surface p-6 sm:p-8 shadow-card">
-            <TextField
-              label="Full Name"
-              value={fullName}
-              onChange={(e) => setFullName(e.target.value)}
-              maxLength={PROFILE_LIMITS.fullName}
-              placeholder="e.g. Victoria Sterling"
-              hint={`${fullName.length}/${PROFILE_LIMITS.fullName}`}
-              help="How our hosts and concierge will address you."
-            />
-
-            <TextField
-              label="Contact Phone"
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-              maxLength={PROFILE_LIMITS.phone}
-              placeholder="+91 98765 43210"
-              help="Used solely for critical reservation updates and private transport coordination."
-            />
-
-            <TextField
-              label="Avatar Image URL"
-              value={avatarUrl}
-              onChange={(e) => {
-                setAvatarUrl(e.target.value);
-                setAvatarError(false);
-              }}
-              maxLength={PROFILE_LIMITS.avatarUrl}
-              placeholder="https://images.unsplash.com/..."
-              help="Direct secure HTTPS image URL for your patron profile portrait."
-            />
-
-            <TextAreaField
-              label="Patron Bio & Notes"
-              value={bio}
-              onChange={(e) => setBio(e.target.value)}
-              rows={4}
-              maxLength={PROFILE_LIMITS.bio}
-              placeholder="Tell our hosts about your travel style, connoisseur passions, or private interests..."
-              hint={`${bio.length}/${PROFILE_LIMITS.bio}`}
-              help="Shared with hosts when your intimate booking is confirmed."
-            />
-
-            <div className="pt-2">
-              <Button
-                type="submit"
-                variant="primary"
-                disabled={profileSaving}
-                loading={profileSaving}
-              >
-                Save Details
-              </Button>
-            </div>
-          </div>
-        </form>
-      )}
-
-      {/* Tab 2: Taste & Curation */}
-      {activeTab === "taste" && (
-        <form onSubmit={handleSaveTaste} className="flex max-w-3xl flex-col gap-8">
-          <div className="flex flex-col gap-1">
-            <h2 className="font-display text-xl text-heading">Taste & Palate Preferences</h2>
-            <p className="text-[13px] text-fg-subtle font-light">
-              Fine-tune your personal culinary and exploration parameters. VivenIQ AI Concierge and
-              private estate hosts adapt pairings and itineraries to your choices.
-            </p>
-          </div>
-
-          {tasteAlert && (
-            <Alert tone={tasteAlert.tone}>
-              <p>{tasteAlert.message}</p>
-            </Alert>
-          )}
-
-          {/* Dietary Restrictions */}
-          <div className="flex flex-col gap-4 rounded-card border border-line bg-surface p-6 sm:p-8 shadow-card">
             <div className="flex flex-col gap-1">
-              <h3 className="text-[11.5px] font-medium tracking-[0.16em] uppercase text-heading">
-                Dietary Discipline & Dining Preferences
-              </h3>
-              <p className="text-[12px] text-fg-subtle font-light">
-                Private dining chefs and master distillers strictly honor these requirements.
-              </p>
-            </div>
-
-            <div className="flex flex-wrap gap-2.5">
-              {DIETARY_OPTIONS.map((opt) => {
-                const isSelected = dietary.includes(opt.value);
-                return (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    onClick={() => toggleDietary(opt.value)}
-                    className={cn(
-                      "inline-flex items-center gap-1.5 rounded-pill px-3.5 py-1.5 text-[11px] font-medium tracking-[0.14em] uppercase transition-all duration-200",
-                      isSelected
-                        ? "border border-accent/60 bg-accent/10 text-accent-ink shadow-sm"
-                        : "border border-line bg-surface-2 text-fg-muted hover:border-line-strong hover:text-heading",
-                    )}
-                  >
-                    {isSelected && <Check className="h-3 w-3 stroke-[2]" aria-hidden="true" />}
-                    {opt.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Vibe Selection */}
-          <div className="flex flex-col gap-4 rounded-card border border-line bg-surface p-6 sm:p-8 shadow-card">
-            <div className="flex flex-col gap-1">
-              <h3 className="text-[11.5px] font-medium tracking-[0.16em] uppercase text-heading">
-                Preferred Experiential Vibes
-              </h3>
-              <p className="text-[12px] text-fg-subtle font-light">
-                Choose the atmospheres that resonate most with your leisure time.
-              </p>
-            </div>
-
-            <div className="flex flex-wrap gap-2.5">
-              {VIBE_OPTIONS.map((opt) => {
-                const isSelected = vibes.includes(opt.value);
-                return (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    onClick={() => toggleVibe(opt.value)}
-                    className={cn(
-                      "inline-flex items-center gap-1.5 rounded-pill px-3.5 py-1.5 text-[11px] font-medium tracking-[0.14em] uppercase transition-all duration-200",
-                      isSelected
-                        ? "border border-accent/60 bg-accent/10 text-accent-ink shadow-sm"
-                        : "border border-line bg-surface-2 text-fg-muted hover:border-line-strong hover:text-heading",
-                    )}
-                  >
-                    {isSelected && <Check className="h-3 w-3 stroke-[2]" aria-hidden="true" />}
-                    {opt.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Pune Neighborhood Clusters */}
-          <div className="flex flex-col gap-4 rounded-card border border-line bg-surface p-6 sm:p-8 shadow-card">
-            <div className="flex flex-col gap-1">
-              <h3 className="text-[11.5px] font-medium tracking-[0.16em] uppercase text-heading">
-                Favorite Pune Neighborhood Clusters
-              </h3>
-              <p className="text-[12px] text-fg-subtle font-light">
-                Prioritize experiences in proximity to your Pune residences and private clubs.
-              </p>
-            </div>
-
-            <div className="flex flex-wrap gap-2.5">
-              {CLUSTER_OPTIONS.map((opt) => {
-                const isSelected = clusters.includes(opt.value);
-                return (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    onClick={() => toggleCluster(opt.value)}
-                    className={cn(
-                      "inline-flex items-center gap-1.5 rounded-pill px-3.5 py-1.5 text-[11px] font-medium tracking-[0.14em] uppercase transition-all duration-200",
-                      isSelected
-                        ? "border border-accent/60 bg-accent/10 text-accent-ink shadow-sm"
-                        : "border border-line bg-surface-2 text-fg-muted hover:border-line-strong hover:text-heading",
-                    )}
-                  >
-                    <MapPin className="h-3 w-3 opacity-75" strokeWidth={1.5} aria-hidden="true" />
-                    {opt.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div>
-            <Button type="submit" variant="primary" disabled={tasteSaving} loading={tasteSaving}>
-              Save Preferences
-            </Button>
-          </div>
-        </form>
-      )}
-
-      {/* Tab 3: Security & Devices */}
-      {activeTab === "security" && (
-        <div className="flex max-w-2xl flex-col gap-10">
-          {/* Password Security */}
-          <div className="flex flex-col gap-5">
-            <div className="flex flex-col gap-1">
-              <h2 className="font-display text-xl text-heading">Account Authentication</h2>
+              <h2 className="font-display text-xl text-heading">Personal Details</h2>
               <p className="text-[13px] text-fg-subtle font-light">
-                Manage your credentials and access protections.
+                Your name, contact coordinates, and the narrative you share with hosts across Pune.
               </p>
             </div>
 
-            {profile.hasPassword ? (
-              <form
-                onSubmit={handleChangePassword}
-                className="flex flex-col gap-5 rounded-card border border-line bg-surface p-6 sm:p-8 shadow-card"
-              >
-                <h3 className="text-[11.5px] font-medium tracking-[0.16em] uppercase text-heading">
-                  Change Password
-                </h3>
-
-                {passwordAlert && (
-                  <Alert tone={passwordAlert.tone}>
-                    <p>{passwordAlert.message}</p>
-                  </Alert>
-                )}
-
-                <TextField
-                  type="password"
-                  label="Current Password"
-                  required
-                  value={currentPassword}
-                  onChange={(e) => setCurrentPassword(e.target.value)}
-                  placeholder="••••••••••••"
-                />
-
-                <TextField
-                  type="password"
-                  label="New Password"
-                  required
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                  placeholder="At least 8 characters"
-                  help="Must be at least 8 characters long."
-                />
-
-                <TextField
-                  type="password"
-                  label="Confirm New Password"
-                  required
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  placeholder="Confirm new password"
-                />
-
-                <div className="pt-2">
-                  <Button
-                    type="submit"
-                    variant="primary"
-                    disabled={passwordSaving}
-                    loading={passwordSaving}
-                  >
-                    Update Password
-                  </Button>
-                </div>
-              </form>
-            ) : (
-              <div className="rounded-card border border-accent/30 bg-accent/5 p-6 flex items-start gap-4 shadow-card">
-                <Lock
-                  className="h-5 w-5 text-accent-ink shrink-0 mt-0.5"
-                  strokeWidth={1.5}
-                  aria-hidden="true"
-                />
-                <div className="flex flex-col gap-1">
-                  <h3 className="text-sm font-medium text-heading">
-                    Passwordless Magic Code Sign-in
-                  </h3>
-                  <p className="text-[13px] text-fg-muted leading-relaxed font-light">
-                    Your patron account is authenticated securely via one-time magic codes sent
-                    directly to <span className="font-medium text-heading">{profile.email}</span>.
-                    No static password to remember or compromise.
-                  </p>
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* Active Devices & Sessions */}
-          <div className="flex flex-col gap-5">
-            <div className="flex items-center justify-between">
-              <div className="flex flex-col gap-1">
-                <h3 className="font-display text-lg text-heading">Active Devices & Sessions</h3>
-                <p className="text-[12px] text-fg-subtle font-light">
-                  Devices currently authorized to access your La Vivenzia account.
-                </p>
-              </div>
-
-              {sessions.length > 1 && (
-                <Button
-                  type="button"
-                  variant="danger"
-                  size="sm"
-                  disabled={revokingSessions}
-                  loading={revokingSessions}
-                  onClick={handleRevokeOtherSessions}
-                >
-                  <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
-                  Sign Out Other Devices
-                </Button>
-              )}
-            </div>
-
-            {sessionAlert && (
-              <Alert tone={sessionAlert.tone}>
-                <p>{sessionAlert.message}</p>
+            {profileAlert && (
+              <Alert tone={profileAlert.tone}>
+                <p>{profileAlert.message}</p>
               </Alert>
             )}
 
-            <div className="divide-y divide-line rounded-card border border-line bg-surface overflow-hidden shadow-card">
-              {sessions.map((sess) => {
-                const isMobile = /iOS|Android/i.test(sess.device);
-                const Icon = isMobile ? Smartphone : Laptop;
+            <div className="flex flex-col gap-5 rounded-card border border-line bg-surface p-6 sm:p-8 shadow-card">
+              <TextField
+                label="Full Name"
+                value={fullName}
+                onChange={(e) => setFullName(e.target.value)}
+                maxLength={PROFILE_LIMITS.fullName}
+                placeholder="e.g. Victoria Sterling"
+                hint={`${fullName.length}/${PROFILE_LIMITS.fullName}`}
+                help="How our hosts and concierge will address you."
+              />
 
-                return (
-                  <div
-                    key={sess.id}
-                    className="flex items-center justify-between p-4 sm:p-5 transition-colors hover:bg-surface-2/60"
-                  >
-                    <div className="flex items-center gap-4">
-                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-card border border-line bg-surface-2 text-heading">
-                        <Icon className="h-5 w-5 opacity-80" strokeWidth={1.5} aria-hidden="true" />
-                      </div>
+              <TextField
+                label="Contact Phone"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                maxLength={PROFILE_LIMITS.phone}
+                placeholder="+91 98765 43210"
+                help="Used solely for critical reservation updates and private transport coordination."
+              />
 
-                      <div className="flex flex-col gap-0.5">
-                        <div className="flex items-center gap-2">
-                          <span className="text-[13px] font-medium text-heading">
-                            {sess.device}
-                          </span>
-                          {sess.isCurrent ? (
-                            <span className="rounded-pill bg-success/15 px-2 py-0.5 text-[9.5px] font-medium tracking-[0.14em] uppercase text-success">
-                              This Device
-                            </span>
-                          ) : null}
-                        </div>
-                        <span className="text-[11px] text-fg-subtle">
-                          {sess.ip ? `IP: ${sess.ip} • ` : ""}
-                          Last seen{" "}
-                          {new Date(sess.lastSeenAt).toLocaleDateString("en-IN", {
-                            day: "numeric",
-                            month: "short",
-                            hour: "2-digit",
-                            minute: "2-digit",
-                          })}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-      )}
+              <TextField
+                label="Avatar Image URL"
+                value={avatarUrl}
+                onChange={(e) => {
+                  setAvatarUrl(e.target.value);
+                  setAvatarError(false);
+                }}
+                maxLength={PROFILE_LIMITS.avatarUrl}
+                placeholder="https://images.unsplash.com/..."
+                help="Direct secure HTTPS image URL for your patron profile portrait."
+              />
 
-      {/* Tab 4: My Curations & Journeys */}
-      {activeTab === "journeys" && (
-        <div className="flex max-w-4xl flex-col gap-6">
-          <div className="flex flex-col gap-1">
-            <h2 className="font-display text-xl text-heading">Your Curations & Journeys</h2>
-            <p className="text-[13px] text-fg-subtle font-light">
-              The evenings you have saved, each ready to begin with the companion at your side.
-            </p>
-          </div>
+              <TextAreaField
+                label="Patron Bio & Notes"
+                value={bio}
+                onChange={(e) => setBio(e.target.value)}
+                rows={4}
+                maxLength={PROFILE_LIMITS.bio}
+                placeholder="Tell our hosts about your travel style, connoisseur passions, or private interests..."
+                hint={`${bio.length}/${PROFILE_LIMITS.bio}`}
+                help="Shared with hosts when your intimate booking is confirmed."
+              />
 
-          <SavedCurations />
-
-          {/* VivenIQ Concierge Callout */}
-          <div className="rounded-card border border-line bg-surface p-6 sm:p-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6 shadow-card">
-            <div className="flex items-start gap-4">
-              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-card border border-accent/30 bg-accent/10 text-accent-ink">
-                <Sparkles className="h-6 w-6" strokeWidth={1.5} aria-hidden="true" />
+              <div className="pt-2">
+                <Button
+                  type="submit"
+                  variant="primary"
+                  disabled={profileSaving}
+                  loading={profileSaving}
+                >
+                  Save Details
+                </Button>
               </div>
+            </div>
+          </form>
+        )}
+
+        {/* Tab 2: Taste & Curation */}
+        {activeTab === "taste" && (
+          <form onSubmit={handleSaveTaste} className="flex max-w-3xl flex-col gap-8">
+            <div className="flex flex-col gap-1">
+              <h2 className="font-display text-xl text-heading">Taste & Palate Preferences</h2>
+              <p className="text-[13px] text-fg-subtle font-light">
+                Fine-tune your personal culinary and exploration parameters. VivenIQ AI Concierge
+                and private estate hosts adapt pairings and itineraries to your choices.
+              </p>
+            </div>
+
+            {tasteAlert && (
+              <Alert tone={tasteAlert.tone}>
+                <p>{tasteAlert.message}</p>
+              </Alert>
+            )}
+
+            {/* Dietary Restrictions */}
+            <div className="flex flex-col gap-4 rounded-card border border-line bg-surface p-6 sm:p-8 shadow-card">
               <div className="flex flex-col gap-1">
-                <h3 className="font-display text-lg text-heading">VivenIQ Private Concierge</h3>
-                <p className="text-[13px] text-fg-muted leading-relaxed max-w-xl font-light">
-                  Powered by curated AI with high-touch hospitality tone. Ask for customized 48-hour
-                  Pune weekend itineraries tailored to your taste profile.
+                <h3 className="text-[11.5px] font-medium tracking-[0.16em] uppercase text-heading">
+                  Dietary Discipline & Dining Preferences
+                </h3>
+                <p className="text-[12px] text-fg-subtle font-light">
+                  Private dining chefs and master distillers strictly honor these requirements.
                 </p>
               </div>
+
+              <div className="flex flex-wrap gap-2.5">
+                {DIETARY_OPTIONS.map((opt) => {
+                  const isSelected = dietary.includes(opt.value);
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => toggleDietary(opt.value)}
+                      className={cn(
+                        "inline-flex items-center gap-1.5 rounded-pill px-3.5 py-1.5 text-[11px] font-medium tracking-[0.14em] uppercase transition-all duration-200",
+                        isSelected
+                          ? "border border-accent/60 bg-accent/10 text-accent-ink shadow-sm"
+                          : "border border-line bg-surface-2 text-fg-muted hover:border-line-strong hover:text-heading",
+                      )}
+                    >
+                      {isSelected && <Check className="h-3 w-3 stroke-[2]" aria-hidden="true" />}
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
-            <Link
-              href="/viveniq"
-              className="shrink-0 rounded-pill bg-accent px-6 py-2.5 text-[11px] font-medium tracking-[0.16em] uppercase text-ink transition-transform hover:scale-[1.02] shadow-sm"
-            >
-              Curate With VivenIQ
-            </Link>
+            {/* Vibe Selection */}
+            <div className="flex flex-col gap-4 rounded-card border border-line bg-surface p-6 sm:p-8 shadow-card">
+              <div className="flex flex-col gap-1">
+                <h3 className="text-[11.5px] font-medium tracking-[0.16em] uppercase text-heading">
+                  Preferred Experiential Vibes
+                </h3>
+                <p className="text-[12px] text-fg-subtle font-light">
+                  Choose the atmospheres that resonate most with your leisure time.
+                </p>
+              </div>
+
+              <div className="flex flex-wrap gap-2.5">
+                {VIBE_OPTIONS.map((opt) => {
+                  const isSelected = vibes.includes(opt.value);
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => toggleVibe(opt.value)}
+                      className={cn(
+                        "inline-flex items-center gap-1.5 rounded-pill px-3.5 py-1.5 text-[11px] font-medium tracking-[0.14em] uppercase transition-all duration-200",
+                        isSelected
+                          ? "border border-accent/60 bg-accent/10 text-accent-ink shadow-sm"
+                          : "border border-line bg-surface-2 text-fg-muted hover:border-line-strong hover:text-heading",
+                      )}
+                    >
+                      {isSelected && <Check className="h-3 w-3 stroke-[2]" aria-hidden="true" />}
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Pune Neighborhood Clusters */}
+            <div className="flex flex-col gap-4 rounded-card border border-line bg-surface p-6 sm:p-8 shadow-card">
+              <div className="flex flex-col gap-1">
+                <h3 className="text-[11.5px] font-medium tracking-[0.16em] uppercase text-heading">
+                  Favorite Pune Neighborhood Clusters
+                </h3>
+                <p className="text-[12px] text-fg-subtle font-light">
+                  Prioritize experiences in proximity to your Pune residences and private clubs.
+                </p>
+              </div>
+
+              <div className="flex flex-wrap gap-2.5">
+                {CLUSTER_OPTIONS.map((opt) => {
+                  const isSelected = clusters.includes(opt.value);
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => toggleCluster(opt.value)}
+                      className={cn(
+                        "inline-flex items-center gap-1.5 rounded-pill px-3.5 py-1.5 text-[11px] font-medium tracking-[0.14em] uppercase transition-all duration-200",
+                        isSelected
+                          ? "border border-accent/60 bg-accent/10 text-accent-ink shadow-sm"
+                          : "border border-line bg-surface-2 text-fg-muted hover:border-line-strong hover:text-heading",
+                      )}
+                    >
+                      <MapPin className="h-3 w-3 opacity-75" strokeWidth={1.5} aria-hidden="true" />
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div>
+              <Button type="submit" variant="primary" disabled={tasteSaving} loading={tasteSaving}>
+                Save Preferences
+              </Button>
+            </div>
+          </form>
+        )}
+
+        {/* Tab 3: Security & Devices */}
+        {activeTab === "security" && (
+          <div className="flex max-w-2xl flex-col gap-10">
+            {/* Password Security */}
+            <div className="flex flex-col gap-5">
+              <div className="flex flex-col gap-1">
+                <h2 className="font-display text-xl text-heading">Account Authentication</h2>
+                <p className="text-[13px] text-fg-subtle font-light">
+                  Manage your credentials and access protections.
+                </p>
+              </div>
+
+              {profile.hasPassword ? (
+                <form
+                  onSubmit={handleChangePassword}
+                  className="flex flex-col gap-5 rounded-card border border-line bg-surface p-6 sm:p-8 shadow-card"
+                >
+                  <h3 className="text-[11.5px] font-medium tracking-[0.16em] uppercase text-heading">
+                    Change Password
+                  </h3>
+
+                  {passwordAlert && (
+                    <Alert tone={passwordAlert.tone}>
+                      <p>{passwordAlert.message}</p>
+                    </Alert>
+                  )}
+
+                  <TextField
+                    type="password"
+                    label="Current Password"
+                    required
+                    value={currentPassword}
+                    onChange={(e) => setCurrentPassword(e.target.value)}
+                    placeholder="••••••••••••"
+                  />
+
+                  <TextField
+                    type="password"
+                    label="New Password"
+                    required
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    placeholder="At least 8 characters"
+                    help="Must be at least 8 characters long."
+                  />
+
+                  <TextField
+                    type="password"
+                    label="Confirm New Password"
+                    required
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    placeholder="Confirm new password"
+                  />
+
+                  <div className="pt-2">
+                    <Button
+                      type="submit"
+                      variant="primary"
+                      disabled={passwordSaving}
+                      loading={passwordSaving}
+                    >
+                      Update Password
+                    </Button>
+                  </div>
+                </form>
+              ) : (
+                <div className="rounded-card border border-accent/30 bg-accent/5 p-6 flex items-start gap-4 shadow-card">
+                  <Lock
+                    className="h-5 w-5 text-accent-ink shrink-0 mt-0.5"
+                    strokeWidth={1.5}
+                    aria-hidden="true"
+                  />
+                  <div className="flex flex-col gap-1">
+                    <h3 className="text-sm font-medium text-heading">
+                      Passwordless Magic Code Sign-in
+                    </h3>
+                    <p className="text-[13px] text-fg-muted leading-relaxed font-light">
+                      Your patron account is authenticated securely via one-time magic codes sent
+                      directly to <span className="font-medium text-heading">{profile.email}</span>.
+                      No static password to remember or compromise.
+                    </p>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Active Devices & Sessions */}
+            <div className="flex flex-col gap-5">
+              <div className="flex items-center justify-between">
+                <div className="flex flex-col gap-1">
+                  <h3 className="font-display text-lg text-heading">Active Devices & Sessions</h3>
+                  <p className="text-[12px] text-fg-subtle font-light">
+                    Devices currently authorized to access your La Vivenzia account.
+                  </p>
+                </div>
+
+                {sessions.length > 1 && (
+                  <Button
+                    type="button"
+                    variant="danger"
+                    size="sm"
+                    disabled={revokingSessions}
+                    loading={revokingSessions}
+                    onClick={handleRevokeOtherSessions}
+                  >
+                    <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+                    Sign Out Other Devices
+                  </Button>
+                )}
+              </div>
+
+              {sessionAlert && (
+                <Alert tone={sessionAlert.tone}>
+                  <p>{sessionAlert.message}</p>
+                </Alert>
+              )}
+
+              <div className="divide-y divide-line rounded-card border border-line bg-surface overflow-hidden shadow-card">
+                {sessions.map((sess) => {
+                  const isMobile = /iOS|Android/i.test(sess.device);
+                  const Icon = isMobile ? Smartphone : Laptop;
+
+                  return (
+                    <div
+                      key={sess.id}
+                      className="flex items-center justify-between p-4 sm:p-5 transition-colors hover:bg-surface-2/60"
+                    >
+                      <div className="flex items-center gap-4">
+                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-card border border-line bg-surface-2 text-heading">
+                          <Icon
+                            className="h-5 w-5 opacity-80"
+                            strokeWidth={1.5}
+                            aria-hidden="true"
+                          />
+                        </div>
+
+                        <div className="flex flex-col gap-0.5">
+                          <div className="flex items-center gap-2">
+                            <span className="text-[13px] font-medium text-heading">
+                              {sess.device}
+                            </span>
+                            {sess.isCurrent ? (
+                              <span className="rounded-pill bg-success/15 px-2 py-0.5 text-[9.5px] font-medium tracking-[0.14em] uppercase text-success">
+                                This Device
+                              </span>
+                            ) : null}
+                          </div>
+                          <span className="text-[11px] text-fg-subtle">
+                            {sess.ip ? `IP: ${sess.ip} • ` : ""}
+                            Last seen{" "}
+                            {new Date(sess.lastSeenAt).toLocaleDateString("en-IN", {
+                              day: "numeric",
+                              month: "short",
+                              hour: "2-digit",
+                              minute: "2-digit",
+                            })}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
           </div>
-        </div>
-      )}
+        )}
+
+        {/* Tab 4: My Curations & Journeys */}
+        {activeTab === "journeys" && (
+          <div className="flex max-w-4xl flex-col gap-6">
+            <div className="flex flex-col gap-1">
+              <h2 className="font-display text-xl text-heading">Your Curations & Journeys</h2>
+              <p className="text-[13px] text-fg-subtle font-light">
+                The evenings you have saved, each ready to begin with the companion at your side.
+              </p>
+            </div>
+
+            <SavedCurations />
+
+            {/* VivenIQ Concierge Callout */}
+            <div className="rounded-card border border-line bg-surface p-6 sm:p-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6 shadow-card">
+              <div className="flex items-start gap-4">
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-card border border-accent/30 bg-accent/10 text-accent-ink">
+                  <Sparkles className="h-6 w-6" strokeWidth={1.5} aria-hidden="true" />
+                </div>
+                <div className="flex flex-col gap-1">
+                  <h3 className="font-display text-lg text-heading">VivenIQ Private Concierge</h3>
+                  <p className="text-[13px] text-fg-muted leading-relaxed max-w-xl font-light">
+                    Powered by curated AI with high-touch hospitality tone. Ask for customized
+                    48-hour Pune weekend itineraries tailored to your taste profile.
+                  </p>
+                </div>
+              </div>
+
+              <Link
+                href="/viveniq"
+                className="shrink-0 rounded-pill bg-accent px-6 py-2.5 text-[11px] font-medium tracking-[0.16em] uppercase text-ink transition-transform hover:scale-[1.02] shadow-sm"
+              >
+                Curate With VivenIQ
+              </Link>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

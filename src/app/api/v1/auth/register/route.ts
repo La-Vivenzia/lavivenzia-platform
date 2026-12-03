@@ -1,8 +1,8 @@
 import { env } from "@/lib/env";
 import { jsonResponse, parseJsonBody, withRoute } from "@/lib/http";
 import { assertSameOrigin, getRequestContext } from "@/lib/auth-context";
-import { getAuthService } from "@/lib/container";
-import { ensureOnboardingNotifications } from "@/modules/notifications/service";
+import { getAuthService, getNotificationService } from "@/lib/container";
+import { getLogger } from "@/lib/logger";
 import { registerSchema } from "../_schemas";
 
 /** POST /api/v1/auth/register — traveller (passwordless) or host (password). */
@@ -20,7 +20,17 @@ export const POST = withRoute(async (request) => {
   });
 
   // Automatically seed welcome notification and onboarding/Journey Pass experience (LA-22).
-  ensureOnboardingNotifications(userId);
+  try {
+    await getNotificationService().ensureOnboardingNotifications(userId);
+  } catch (error: unknown) {
+    getLogger().warn(
+      {
+        userId,
+        reason: error instanceof Error ? error.message : "unknown error",
+      },
+      "onboarding notifications were not seeded on register",
+    );
+  }
 
   // 201 with the id only. No session is issued: a traveller must still prove
   // control of the address by completing an emailed code, and a host must log

@@ -55,11 +55,12 @@ model User {
   /// Soft delete: retained for financial and audit traceability.
   deletedAt DateTime? @map("deleted_at") @db.Timestamptz(3)
 
-  sessions  Session[]
-  roles     UserRole[]
-  auditLogs AuditLog[]
+  sessions      Session[]
+  roles         UserRole[]
+  auditLogs     AuditLog[]
+  notifications Notification[]
   /// Present only once the user completes host onboarding.
-  host      Host?
+  host          Host?
 
   /// Review decisions this user made as an operations reviewer.
   hostsReviewed       Host[]       @relation("HostReviewer")
@@ -597,4 +598,28 @@ model ExperienceSlot {
   @@index([experienceId, startsAt])
   @@index([startsAt])
   @@map("experience_slots")
+}
+
+// ---------------------------------------------------------------------------
+// Notifications
+// ---------------------------------------------------------------------------
+
+/// In-app notification inbox item for a patron.
+model Notification {
+  /// Supports both random UUIDs for emitted notifications and deterministic
+  /// seed IDs (`seed-<userId>-<index>`) for idempotent first-read seeding.
+  id        String    @id @default(uuid())
+  userId    String    @map("user_id") @db.Uuid
+  type      String
+  title     String
+  body      String
+  actionUrl String?   @map("action_url")
+  readAt    DateTime? @map("read_at") @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([userId, readAt])
+  @@map("notifications")
 }

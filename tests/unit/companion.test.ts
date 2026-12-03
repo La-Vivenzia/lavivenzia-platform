@@ -13,7 +13,8 @@ import { DiscoveryService } from "@/modules/discovery/service";
 import type { ExperienceDetail, ExperienceSummary } from "@/modules/discovery/ports";
 import type { Page } from "@/modules/shared/pagination";
 import type { EmailMessage, EmailPort } from "@/ports/email";
-import { listNotifications, _clearStore } from "@/modules/notifications/repository";
+import { createInMemoryNotificationRepository } from "@/modules/notifications/repository";
+import { NotificationService } from "@/modules/notifications/service";
 
 /**
  * The in-journey live butler. It must recommend only curated, published
@@ -267,8 +268,15 @@ describe("CompanionService.dispatch", () => {
   });
 
   it("automatically emits an in-app concierge_update notification when userId is provided (LA-22)", async () => {
-    _clearStore();
-    const { companion, email } = service();
+    const notificationRepo = createInMemoryNotificationRepository();
+    const notificationService = new NotificationService({ repository: notificationRepo });
+    const email = recordingEmail();
+    const companion = new CompanionService({
+      catalogue: pilotCatalogue,
+      email,
+      appUrl: "https://lavivenzia.test",
+      emitNotification: (params) => notificationService.emitNotification(params),
+    });
     const userId = "patron-user-123";
 
     await companion.dispatch({
@@ -281,7 +289,7 @@ describe("CompanionService.dispatch", () => {
 
     expect(email.sent).toHaveLength(1);
 
-    const notifications = listNotifications(userId);
+    const notifications = await notificationRepo.listForUser(userId);
     expect(notifications).toHaveLength(1);
 
     const notification = notifications[0];
