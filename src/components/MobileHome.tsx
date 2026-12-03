@@ -28,8 +28,8 @@ export function MobileHome(props: HomeData) {
 
   return (
     <div className="lg:hidden bg-bg text-fg">
-      <MembershipActivationBanner signedIn={signedIn} />
       <MobileHeader signedIn={signedIn} accountHref={accountHref} initials={initials} />
+      <MembershipActivationBanner signedIn={signedIn} />
 
       <main id="m-top" className="pb-12">
         {/* Section 1: Hero */}

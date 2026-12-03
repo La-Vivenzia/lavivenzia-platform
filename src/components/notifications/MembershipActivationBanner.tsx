@@ -79,8 +79,8 @@ export function MembershipActivationBanner({
     <aside
       aria-label="Membership activation notice"
       className={cn(
-        "relative z-30 border-b border-line bg-surface/95 backdrop-blur-md",
-        "px-4 pt-[max(0.75rem,env(safe-area-inset-top,16px))] pb-3 text-fg shadow-sm",
+        "relative z-30 border-b border-accent/20 bg-surface/95 backdrop-blur-md",
+        "px-4 py-2.5 text-fg shadow-sm",
         className,
       )}
     >
