@@ -1,25 +1,30 @@
 import type { Metadata, Viewport } from "next";
-import { Cormorant_Garamond, Sora } from "next/font/google";
+import localFont from "next/font/local";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import { themeInitScript } from "@/lib/theme-init";
 import "./globals.css";
 
 /**
  * Editorial luxury pairing: Cormorant Garamond for display and Sora for UI/body.
- * Loaded through `next/font`, which self-hosts at build time.
+ * Self-hosted under `src/app/fonts` via `next/font/local` so builds never
+ * fail on external Google Fonts CDN responses or rate limits.
  */
-const displayFont = Cormorant_Garamond({
-  subsets: ["latin"],
-  weight: ["300", "400", "500", "600"],
+const displayFont = localFont({
+  src: "./fonts/cormorant-garamond-latin.woff2",
+  weight: "300 600",
+  style: "normal",
   variable: "--font-cinzel",
   display: "swap",
+  adjustFontFallback: "Times New Roman",
 });
 
-const sora = Sora({
-  subsets: ["latin"],
-  weight: ["300", "400", "500", "600", "700"],
+const sora = localFont({
+  src: "./fonts/sora-latin.woff2",
+  weight: "300 700",
+  style: "normal",
   variable: "--font-sora",
   display: "swap",
+  adjustFontFallback: "Arial",
 });
 
 /**
