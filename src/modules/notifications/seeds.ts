@@ -22,7 +22,7 @@ export function buildSeedNotifications(userId: string, now = new Date()): readon
       type: "journey_pass",
       title: "Inaugural Journey Pass: East Pune Twilight",
       body: "Your Patron Journey Pass is issued. Experience an unhurried evening of craft tastings and alfresco dining across Kalyani Nagar and Magarpatta.",
-      actionUrl: "/journeys/east-pune-twilight",
+      actionUrl: "/journeys/nocturne-epicurean",
       createdAt: new Date(nowMs - 1000 * 60 * 60 * 24).toISOString(),
     },
     {

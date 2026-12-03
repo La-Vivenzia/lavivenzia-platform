@@ -1,5 +1,6 @@
-import { requirePrincipal } from "@/lib/auth-context";
+import { assertSameOrigin, requirePrincipal } from "@/lib/auth-context";
 import { getNotificationService } from "@/lib/container";
+import { env } from "@/lib/env";
 import { NotFoundError } from "@/lib/errors";
 import { jsonResponse, withRoute } from "@/lib/http";
 
@@ -17,6 +18,7 @@ interface RouteContext {
  * rather than a 403 to avoid confirming that the notification exists.
  */
 export const POST = withRoute<RouteContext>(async (_request, { params }) => {
+  await assertSameOrigin(env.APP_URL);
   const principal = await requirePrincipal();
   const { id } = await params;
 

@@ -9,6 +9,7 @@ import type { BookingConfirmation } from "@/modules/booking/contract";
 import { quoteBooking } from "@/modules/booking/pricing";
 import { CompanionService } from "@/modules/companion/service";
 import { DiscoveryService } from "@/modules/discovery/service";
+import { findJourney } from "@/modules/journeys/data";
 import { createPilotDiscoveryRepository } from "@/adapters/persistence/prisma/pilot-discovery-fallback";
 import {
   EMAIL_TEMPLATE_IDS,
@@ -286,7 +287,8 @@ describe("LA-22: Automated Email & Notification System", () => {
       const pass = inbox.notifications.find((n) => n.type === "journey_pass");
       expect(pass).toBeDefined();
       expect(pass?.title).toContain("Inaugural Journey Pass");
-      expect(pass?.actionUrl).toBe("/journeys/east-pune-twilight");
+      expect(pass?.actionUrl).toBe("/journeys/nocturne-epicurean");
+      expect(findJourney("nocturne-epicurean")).toBeDefined();
     });
 
     it("is strictly idempotent and does not duplicate seeds on second login", async () => {

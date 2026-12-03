@@ -346,11 +346,16 @@ describe("Notification API routes", () => {
       markAllNotificationsRead: vi.fn(async () => {}),
     };
 
+    const assertSameOrigin = vi.fn(async () => {});
+    vi.doMock("@/lib/env", () => ({
+      env: { APP_URL: "http://localhost:3000" },
+    }));
     vi.doMock("@/lib/logger", () => ({
       getLogger: () => ({ warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() }),
       withLogContext: (_ctx: unknown, fn: () => unknown) => fn(),
     }));
     vi.doMock("@/lib/auth-context", () => ({
+      assertSameOrigin,
       requirePrincipal: vi.fn(async () => mockPrincipal),
     }));
     vi.doMock("@/lib/container", () => ({
@@ -388,5 +393,56 @@ describe("Notification API routes", () => {
     );
     expect(readAllRes.status).toBe(204);
     expect(mockService.markAllNotificationsRead).toHaveBeenCalledWith(USER_A);
+    expect(assertSameOrigin).toHaveBeenCalledTimes(3);
+  });
+
+  it("rejects cross-origin POST read and read-all mutations before touching the database", async () => {
+    vi.resetModules();
+
+    const { ForbiddenError } = await import("@/lib/errors");
+    const requirePrincipal = vi.fn();
+    const markNotificationRead = vi.fn();
+    const markAllNotificationsRead = vi.fn();
+
+    vi.doMock("@/lib/env", () => ({
+      env: { APP_URL: "http://localhost:3000" },
+    }));
+    vi.doMock("@/lib/logger", () => ({
+      getLogger: () => ({ warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() }),
+      withLogContext: (_ctx: unknown, fn: () => unknown) => fn(),
+    }));
+    vi.doMock("@/lib/auth-context", () => ({
+      assertSameOrigin: vi.fn(async () => {
+        throw new ForbiddenError("Cross-origin request rejected.");
+      }),
+      requirePrincipal,
+    }));
+    vi.doMock("@/lib/container", () => ({
+      getNotificationService: () => ({ markNotificationRead, markAllNotificationsRead }),
+    }));
+
+    const { POST: postRead } = await import("@/app/api/v1/notifications/[id]/read/route");
+    const { POST: postReadAll } = await import("@/app/api/v1/notifications/read-all/route");
+
+    const readRes = await postRead(
+      new Request("http://localhost/api/v1/notifications/n-1/read", {
+        method: "POST",
+        headers: { origin: "https://evil.example" },
+      }),
+      { params: Promise.resolve({ id: "n-1" }) },
+    );
+    expect(readRes.status).toBe(403);
+
+    const readAllRes = await postReadAll(
+      new Request("http://localhost/api/v1/notifications/read-all", {
+        method: "POST",
+        headers: { origin: "https://evil.example" },
+      }),
+      undefined,
+    );
+    expect(readAllRes.status).toBe(403);
+    expect(requirePrincipal).not.toHaveBeenCalled();
+    expect(markNotificationRead).not.toHaveBeenCalled();
+    expect(markAllNotificationsRead).not.toHaveBeenCalled();
   });
 });

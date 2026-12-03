@@ -19,11 +19,23 @@ interface NotificationRow {
   readonly createdAt: Date;
 }
 
+const NOTIFICATION_TYPE_MAP = new Map<string, NotificationType>([
+  ["booking_confirmed", "booking_confirmed"],
+  ["journey_pass", "journey_pass"],
+  ["privilege_unlocked", "privilege_unlocked"],
+  ["concierge_update", "concierge_update"],
+  ["system", "system"],
+]);
+
+function parseNotificationType(value: string): NotificationType {
+  return NOTIFICATION_TYPE_MAP.get(value) ?? "system";
+}
+
 function toDomain(row: NotificationRow): Notification {
   return {
     id: row.id,
     userId: row.userId,
-    type: row.type as NotificationType,
+    type: parseNotificationType(row.type),
     title: row.title,
     body: row.body,
     ...(row.actionUrl !== null ? { actionUrl: row.actionUrl } : {}),
