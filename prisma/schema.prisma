@@ -59,6 +59,7 @@ model User {
   roles         UserRole[]
   auditLogs     AuditLog[]
   notifications Notification[]
+  eveningPlans  EveningPlan[]
   /// Present only once the user completes host onboarding.
   host          Host?
 
@@ -622,4 +623,41 @@ model Notification {
   @@index([userId, createdAt])
   @@index([userId, readAt])
   @@map("notifications")
+}
+
+// ---------------------------------------------------------------------------
+// Shareable Evening Plans (LA-23)
+// ---------------------------------------------------------------------------
+
+/// A shareable, server-recomputed evening itinerary persisted for co-planning.
+model EveningPlan {
+  id         String   @id @default(uuid()) @db.Uuid
+  shareCode  String   @unique @map("share_code")
+  userId     String?  @map("user_id") @db.Uuid
+  title      String
+  preferences Json
+  stopSlugs  String[] @map("stop_slugs")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user      User?                 @relation(fields: [userId], references: [id], onDelete: SetNull)
+  reactions EveningPlanReaction[]
+
+  @@index([userId])
+  @@map("evening_plans")
+}
+
+/// A co-planner reaction on a shared evening plan (`approved` or `swap_suggested`).
+model EveningPlanReaction {
+  id        String   @id @default(uuid()) @db.Uuid
+  planId    String   @map("plan_id") @db.Uuid
+  voterName String   @map("voter_name")
+  reaction  String
+  note      String?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  plan EveningPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
+
+  @@index([planId])
+  @@map("evening_plan_reactions")
 }
