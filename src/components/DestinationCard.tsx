@@ -3,6 +3,7 @@ import Image from "next/image";
 import { FavouriteButton } from "@/components/FavouriteButton";
 import type { Destination } from "@/data/content";
 import { cn } from "@/lib/cn";
+import { shortVenueTitle } from "@/lib/format";
 
 type Variant = "card" | "overlay";
 
@@ -30,7 +31,9 @@ export function DestinationCard({
   priority,
   href = "#",
 }: Props) {
-  const { name, country, badge, image, alt, focus } = destination;
+  const { name, country, badge, image, alt, focus, priceLabel } = destination;
+  const shortName = shortVenueTitle(name);
+  const metaLine = priceLabel ? `${priceLabel} · ${country}` : country;
 
   if (variant === "overlay") {
     return (
@@ -105,31 +108,23 @@ export function DestinationCard({
             imageClassName,
           )}
         />
+        <span className="absolute top-3 left-3 z-10 rounded-pill bg-black/35 px-2.5 py-1 text-[10.5px] font-medium tracking-wide text-white ring-1 ring-white/25 backdrop-blur-[6px] ring-inset">
+          {badge}
+        </span>
         <FavouriteButton label={name} className="absolute top-2.5 right-2.5 z-20" size="sm" />
       </div>
 
-      <div className="flex flex-1 flex-col p-3 sm:p-3.5 lg:p-4">
-        <h3 className="line-clamp-2 h-[42px] font-sans text-[14.5px] leading-snug font-medium text-heading sm:text-[15.5px] lg:h-[46px] lg:text-[16px]">
+      <div className="px-3 py-3 sm:px-3.5 lg:px-4">
+        <h3 className="truncate font-display text-[16px] leading-snug font-medium text-heading sm:text-[17px]">
           {/* Stretched link keeps the whole card clickable while leaving the
               favourite button (z-20) on top of it. */}
           <a href={href} className="z-10 after:absolute after:inset-0 after:rounded-card">
-            {name}
+            {shortName}
           </a>
         </h3>
-        <p className="mt-1 line-clamp-1 text-[12.5px] font-light text-fg-muted lg:text-[13px]">
-          {country}
+        <p className="mt-0.5 truncate text-[13px] font-light text-fg-muted tabular-nums">
+          {metaLine}
         </p>
-        <div className="mt-auto pt-3">
-          <span
-            className={cn(
-              "inline-flex w-fit items-center rounded-pill border border-accent/30 bg-accent/10 px-2.5 py-0.5",
-              "text-[9.5px] font-sans font-medium tracking-[0.2em] text-accent-ink uppercase lg:text-[10px]",
-              "transition-colors duration-300 group-hover:border-accent/60 group-hover:bg-accent/20 group-hover:text-accent-ink",
-            )}
-          >
-            {badge}
-          </span>
-        </div>
       </div>
     </article>
   );

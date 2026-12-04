@@ -12,6 +12,7 @@ export type Destination = {
   alt: string;
   /** Focal point for the crop, tuned per photograph. */
   focus?: string;
+  priceLabel?: string;
 };
 
 export const brand = {
@@ -149,6 +150,7 @@ export type Experience = {
   alt: string;
   description: string;
   focus?: string;
+  priceLabel?: string;
 };
 
 export const experiences: Experience[] = [
@@ -247,7 +249,7 @@ export const liveTracking = {
 export const desktopNav = [
   { label: "The Collection", href: "/experiences" },
   { label: "Journeys", href: "/journeys" },
-  { label: "VivenIQ", href: "/viveniq" },
+  { label: "Curate With VivenIQ", href: "/viveniq" },
 ];
 
 export const bottomNav = [
