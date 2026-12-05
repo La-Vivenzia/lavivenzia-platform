@@ -120,7 +120,7 @@ function CurationCard({ curation }: { readonly curation: SavedCurationSummary })
 
   return (
     <li>
-      <article className="group flex h-full flex-col overflow-hidden rounded-2xl border border-line bg-surface-1 transition-colors duration-200 hover:border-gold/50">
+      <article className="group border-line bg-surface flex h-full flex-col overflow-hidden rounded-2xl border transition-colors duration-200 hover:border-[color:var(--lv-border-strong)]">
         <div className="relative aspect-[16/9] bg-surface-2">
           <Image
             src={curation.coverImage}
@@ -137,18 +137,16 @@ function CurationCard({ curation }: { readonly curation: SavedCurationSummary })
         </div>
 
         <div className="flex flex-1 flex-col gap-3 p-6">
-          <p className="eyebrow text-[10px] text-gold">
+          <p className="eyebrow text-accent-ink text-[10px]">
             {curation.mood} · {acts}
           </p>
-          <h3 className="font-display text-lg leading-snug text-text">
-            <Link href={href} className="transition-colors hover:text-gold">
+          <h3 className="font-display text-heading text-lg leading-snug">
+            <Link href={href} className="hover:text-accent-ink transition-colors">
               {curation.title}
             </Link>
           </h3>
-          <p className="text-[13px] leading-relaxed font-light text-text-subtle">
-            {curation.tagline}
-          </p>
-          <p className="inline-flex items-center gap-1.5 text-[12px] text-text-muted tabular-nums">
+          <p className="text-fg-muted text-[13px] leading-relaxed font-light">{curation.tagline}</p>
+          <p className="text-fg-muted inline-flex items-center gap-1.5 text-[12px] tabular-nums">
             <Clock className="h-3.5 w-3.5" strokeWidth={1.6} aria-hidden="true" />
             {formatDuration(curation.totalDurationMinutes)}
           </p>
