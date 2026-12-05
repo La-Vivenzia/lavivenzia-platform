@@ -442,8 +442,9 @@ model Experience {
 
   host     Host              @relation(fields: [hostId], references: [id], onDelete: Cascade)
   category Category?         @relation(fields: [categoryId], references: [id], onDelete: SetNull)
-  media    ExperienceMedia[]
-  slots    ExperienceSlot[]
+  media     ExperienceMedia[]
+  slots     ExperienceSlot[]
+  embedding ExperienceEmbedding?
   /// See the note on Host.reviewer.
   reviewer User?             @relation("ExperienceReviewer", fields: [reviewedBy], references: [id], onDelete: SetNull)
 
@@ -622,4 +623,53 @@ model Notification {
   @@index([userId, createdAt])
   @@index([userId, readAt])
   @@map("notifications")
+}
+
+// ---------------------------------------------------------------------------
+// AI Vector Embeddings & Closed-Loop Learning Telemetry (ADR-0007)
+// ---------------------------------------------------------------------------
+
+/// Precomputed 768-dimensional semantic embedding (`gemini-embedding-001`) and
+/// inferred sensory tags for a published experience, indexed with pgvector HNSW.
+model ExperienceEmbedding {
+  experienceId String @id @map("experience_id") @db.Uuid
+  model        String
+  contentHash  String @map("content_hash")
+  embedding    Unsupported("vector(768)")
+  sensoryTags  Json?  @map("sensory_tags")
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  experience Experience @relation(fields: [experienceId], references: [id], onDelete: Cascade)
+
+  @@map("experience_embeddings")
+}
+
+/// Logged recommendation outcomes across VivenIQ, Copilot, Concierge, and Itinerary
+/// used by offline evaluations and nightly Bayesian/pairwise weight calibration.
+model AiRecommendationEvent {
+  id             String   @id @default(uuid()) @db.Uuid
+  surface        String
+  patronId       String   @map("patron_id")
+  queryText      String   @map("query_text")
+  intentJson     Json?    @map("intent_json")
+  candidateSlugs String[] @default([]) @map("candidate_slugs")
+  chosenSlugs    String[] @default([]) @map("chosen_slugs")
+  outcome        String
+  actedSlug      String?  @map("acted_slug")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([surface, outcome, createdAt])
+  @@index([patronId, createdAt])
+  @@map("ai_recommendation_events")
+}
+
+/// Persisted ranking signal weights calibrated from logged patron outcomes.
+model AiRankingProfile {
+  id           String   @id
+  weights      Json
+  sampleCount  Int      @default(0) @map("sample_count")
+  ndcgEstimate Float?   @map("ndcg_estimate")
+  calibratedAt DateTime @default(now()) @map("calibrated_at") @db.Timestamptz(3)
+
+  @@map("ai_ranking_profiles")
 }

@@ -140,8 +140,46 @@ export function VivenIQChat({ initialQuery }: { readonly initialQuery?: string }
     endRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }, [messages.length, status]);
 
+  const sendTelemetry = useCallback(
+    (
+      events: readonly {
+        readonly type: "card_click" | "recommendation_rejected";
+        readonly experienceId?: string;
+        readonly track?: string;
+      }[],
+    ) => {
+      if (events.length === 0 || typeof window === "undefined") return;
+      const body = JSON.stringify({
+        events: events.map((event) => ({
+          ...event,
+          timestamp: new Date().toISOString(),
+        })),
+      });
+      if (navigator.sendBeacon) {
+        navigator.sendBeacon("/api/v1/taste-genome/telemetry", body);
+        return;
+      }
+      void fetch("/api/v1/taste-genome/telemetry", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body,
+        keepalive: true,
+      }).catch(() => undefined);
+    },
+    [],
+  );
+
   function send(text: string) {
     if (sending) return;
+    if (/different|alternative|other/i.test(text) && latestReply && latestReply.picks.length > 0) {
+      sendTelemetry(
+        latestReply.picks.map((pick) => ({
+          type: "recommendation_rejected",
+          experienceId: pick.slug,
+          ...(pick.curation ? { track: pick.curation.track } : {}),
+        })),
+      );
+    }
     void ask(text, messages);
     setDraft("");
     inputRef.current?.focus();
@@ -229,7 +267,19 @@ export function VivenIQChat({ initialQuery }: { readonly initialQuery?: string }
                 {message.picks.length > 0 ? (
                   <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                     {message.picks.map((pick) => (
-                      <PickCard key={pick.slug} pick={pick} />
+                      <PickCard
+                        key={pick.slug}
+                        pick={pick}
+                        onSelect={() =>
+                          sendTelemetry([
+                            {
+                              type: "card_click",
+                              experienceId: pick.slug,
+                              ...(pick.curation ? { track: pick.curation.track } : {}),
+                            },
+                          ])
+                        }
+                      />
                     ))}
                   </ul>
                 ) : null}
@@ -315,13 +365,20 @@ export function VivenIQChat({ initialQuery }: { readonly initialQuery?: string }
 const CARD_PERKS = 2;
 
 /** One listing in the stream. Every figure is the server's, rendered as given. */
-function PickCard({ pick }: { readonly pick: VivenIQPick }) {
+function PickCard({
+  pick,
+  onSelect,
+}: {
+  readonly pick: VivenIQPick;
+  readonly onSelect?: () => void;
+}) {
   const curation = pick.curation ?? null;
 
   return (
     <li className="group flex flex-col overflow-hidden rounded-card border border-line bg-surface transition-shadow duration-300 hover:shadow-card">
       <Link
         href={`/experiences/${pick.slug}`}
+        onClick={onSelect}
         className="flex h-full flex-col focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
       >
         <div className="relative aspect-[4/3] overflow-hidden bg-surface-2">
