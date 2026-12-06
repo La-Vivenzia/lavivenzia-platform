@@ -4,7 +4,6 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import Image from "next/image";
 import Link from "next/link";
 import {
-  ArrowDown,
   ArrowRight,
   ArrowUp,
   ArrowUpRight,
@@ -66,9 +65,13 @@ type Message =
 type Status = "idle" | "sending" | "error";
 
 const chip =
-  "inline-flex min-h-10 items-center rounded-pill border border-line bg-surface px-4 text-[13px] text-fg " +
+  "inline-flex shrink-0 min-h-10 items-center rounded-pill border border-line bg-surface px-4 text-[13px] text-fg " +
   "transition-colors duration-200 hover:border-line-strong focus-visible:outline-2 focus-visible:outline-offset-2 " +
   "focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-45";
+
+/** Smooth edge-to-edge swipe strip on mobile viewports, reverting cleanly on wider screens. */
+const mobileScrollRail =
+  "flex overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden -mx-4 px-4";
 
 export function VivenIQChat({ initialQuery }: { readonly initialQuery?: string }) {
   const [messages, setMessages] = useState<readonly Message[]>([]);
@@ -259,7 +262,7 @@ export function VivenIQChat({ initialQuery }: { readonly initialQuery?: string }
                 </p>
               </li>
             ) : (
-              <li key={message.id} className="flex flex-col gap-4">
+              <li key={message.id} className="min-w-0 flex flex-col gap-4">
                 <ReplyStreamItem
                   message={message}
                   isLatest={message === latestReply}
@@ -495,18 +498,21 @@ function ReplyStreamItem({
       {(!hasEvening || tab === "venues") && message.picks.length > 0 ? (
         <ul
           className={cn(
-            "grid gap-5",
-            message.picks.length === 1
-              ? "max-w-md grid-cols-1"
-              : message.picks.length === 2
-                ? "grid-cols-1 sm:grid-cols-2"
-                : "grid-cols-1 sm:grid-cols-2 lg:grid-cols-3",
+            message.picks.length > 1
+              ? `${mobileScrollRail} snap-x snap-mandatory gap-3.5 pb-1 sm:mx-0 sm:px-0 sm:pb-0 sm:overflow-visible sm:grid sm:gap-5`
+              : "grid max-w-md grid-cols-1 gap-5",
+            message.picks.length === 2
+              ? "sm:grid-cols-2"
+              : message.picks.length >= 3
+                ? "sm:grid-cols-2 lg:grid-cols-3"
+                : null,
           )}
         >
           {message.picks.map((pick) => (
             <PickCard
               key={pick.slug}
               pick={pick}
+              mobileSnap={message.picks.length > 1}
               onSelect={() => onSelectPick(pick.slug, pick.curation?.track)}
             />
           ))}
@@ -514,7 +520,13 @@ function ReplyStreamItem({
       ) : null}
 
       {isLatest && !sending && message.followUps.length > 0 ? (
-        <div className="flex flex-wrap items-center gap-2 pt-1" aria-label="Refine">
+        <div
+          className={cn(
+            mobileScrollRail,
+            "flex-nowrap items-center gap-2 pt-1 whitespace-nowrap sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0",
+          )}
+          aria-label="Refine"
+        >
           {message.followUps.map((followUp) => (
             <button
               key={followUp}
@@ -593,9 +605,11 @@ function SafeCoverImage({
 /** Minimal full-bleed listing card with refined monochrome typography. */
 function PickCard({
   pick,
+  mobileSnap = false,
   onSelect,
 }: {
   readonly pick: VivenIQPick;
+  readonly mobileSnap?: boolean;
   readonly onSelect?: () => void;
 }) {
   const name = editorialName(pick.title);
@@ -603,7 +617,12 @@ function PickCard({
   const acoustic = calmAcousticTag(pick.intelligence?.acousticLabel);
 
   return (
-    <li className="group flex flex-col">
+    <li
+      className={cn(
+        "group flex flex-col",
+        mobileSnap && "w-[78vw] max-w-[300px] shrink-0 snap-start sm:w-auto sm:max-w-none",
+      )}
+    >
       <Link
         href={`/experiences/${pick.slug}`}
         onClick={onSelect}
@@ -804,19 +823,24 @@ function BespokeEveningCard({
   return (
     <section aria-label="Choreographed two-act evening" className="flex flex-col gap-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-fg-muted">
-            <span className="inline-flex items-center gap-1">
+        <div className="min-w-0 max-w-full">
+          <div
+            className={cn(
+              mobileScrollRail,
+              "flex-nowrap items-center gap-x-3 text-[12px] whitespace-nowrap text-fg-muted sm:mx-0 sm:flex-wrap sm:gap-y-1 sm:overflow-visible sm:px-0",
+            )}
+          >
+            <span className="inline-flex shrink-0 items-center gap-1">
               <MapPin className="h-3.5 w-3.5" strokeWidth={1.35} aria-hidden="true" />
               {formatCompactArrow(plan.corridorLabel)}
             </span>
-            <span className="text-fg-subtle">·</span>
-            <span className="inline-flex items-center gap-1">
+            <span className="shrink-0 text-fg-subtle">·</span>
+            <span className="inline-flex shrink-0 items-center gap-1">
               <Volume1 className="h-3.5 w-3.5" strokeWidth={1.35} aria-hidden="true" />
               Conversation-quiet
             </span>
-            <span className="text-fg-subtle">·</span>
-            <span className="inline-flex items-center gap-1 tabular-nums">
+            <span className="shrink-0 text-fg-subtle">·</span>
+            <span className="inline-flex shrink-0 items-center gap-1 tabular-nums">
               <Clock className="h-3.5 w-3.5" strokeWidth={1.35} aria-hidden="true" />
               {plan.totalDurationLabel}
             </span>
@@ -845,24 +869,28 @@ function BespokeEveningCard({
         </button>
       </div>
 
-      <ol className="grid grid-cols-1 gap-5 md:grid-cols-[1fr_auto_1fr] md:items-start">
+      <ol
+        className={cn(
+          mobileScrollRail,
+          "items-start gap-3 snap-x snap-mandatory pb-1 md:mx-0 md:grid md:grid-cols-[1fr_auto_1fr] md:gap-5 md:overflow-visible md:px-0 md:pb-0",
+        )}
+      >
         {plan.stops.map((stop, idx) => {
           const name = editorialName(stop.title);
           const subtitle = editorialSubtitle(stop.title);
           return (
             <li key={`${stop.order}-${stop.slug}`} className="contents">
               {idx === 1 && stop.transferFromPrevLabel ? (
-                <div className="flex items-center justify-center gap-2 py-1 text-[11.5px] text-fg-muted md:flex-col md:px-1 md:pt-16 md:text-center">
-                  <ArrowDown className="h-3.5 w-3.5 md:hidden" strokeWidth={1.35} />
-                  <ArrowRight className="hidden h-3.5 w-3.5 md:block" strokeWidth={1.35} />
-                  <span className="max-w-[12ch] leading-tight">{stop.transferFromPrevLabel}</span>
+                <div className="flex shrink-0 flex-col items-center justify-center gap-1 px-1 pt-14 text-center text-[11px] text-fg-muted md:pt-16">
+                  <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.35} />
+                  <span className="max-w-[11ch] leading-tight">{stop.transferFromPrevLabel}</span>
                 </div>
               ) : null}
 
               <Link
                 href={`/experiences/${stop.slug}`}
                 onClick={() => onSelectStop(stop.slug)}
-                className="group flex flex-col gap-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                className="group flex w-[74vw] max-w-[295px] shrink-0 snap-start flex-col gap-2.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary md:w-auto md:max-w-none md:gap-3"
               >
                 <div className="relative aspect-[16/10] w-full overflow-hidden rounded-xl border border-line/60 bg-surface-2">
                   <SafeCoverImage
