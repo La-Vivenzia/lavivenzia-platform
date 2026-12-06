@@ -7,17 +7,19 @@ import {
   ArrowDown,
   ArrowRight,
   ArrowUp,
+  ArrowUpRight,
   Check,
   ChevronDown,
   ChevronRight,
   Clock,
-  Copy,
   Crown,
   Map as MapIcon,
   MapPin,
   RotateCcw,
-  ShieldCheck,
+  Share2,
+  SlidersHorizontal,
   Timer,
+  Volume1,
 } from "lucide-react";
 
 import { ApiError, api } from "@/lib/api-client";
@@ -336,7 +338,40 @@ export function VivenIQChat({ initialQuery }: { readonly initialQuery?: string }
   );
 }
 
-/** Compact concierge reply stream with segmented evening/venues switch and zero wall-of-text clutter. */
+const ROMAN_ACTS = ["Act I", "Act II", "Act III"] as const;
+
+function editorialName(title: string): string {
+  const clean = title.replace(/\s*\([^)]*\)\s*$/g, "").trim();
+  const [head] = clean.split(/[:—]/);
+  return head?.trim() || clean;
+}
+
+function editorialSubtitle(title: string): string | null {
+  const clean = title.replace(/\s*\([^)]*\)\s*$/g, "").trim();
+  const parts = clean.split(/[:—]/);
+  if (parts.length < 2) return null;
+  const sub = parts.slice(1).join(" · ").trim();
+  return sub || null;
+}
+
+function calmAcousticTag(acousticLabel?: string | null): string {
+  if (!acousticLabel) return "Curated setting";
+  if (/whisper/i.test(acousticLabel)) return "Whisper-quiet";
+  if (/conversation/i.test(acousticLabel)) return "Conversation-quiet";
+  if (/warm/i.test(acousticLabel)) return "Warm ambience";
+  return "Lively venue";
+}
+
+function formatCompactPrice(totalPriceLabel: string | null): string | null {
+  if (!totalPriceLabel) return null;
+  return totalPriceLabel.replace(/\s*across both stops/i, "").trim();
+}
+
+function formatCompactArrow(text: string): string {
+  return text.replace(/\s*->\s*/g, " \u2192 ").trim();
+}
+
+/** Editorial concierge stream item: restrained monochrome typography, underline mode tabs, full-bleed cards. */
 function ReplyStreamItem({
   message,
   isLatest,
@@ -354,37 +389,32 @@ function ReplyStreamItem({
   const [tab, setTab] = useState<"evening" | "venues">(hasEvening ? "evening" : "venues");
   const [showScreenedOut, setShowScreenedOut] = useState(false);
 
-  // Trim redundant bullet repetition in the editorial narrative when interactive cards sit directly beneath.
   const leadParagraph = hasEvening ? conciseLead(message.text) : message.text;
 
   return (
     <>
-      <p className="max-w-[66ch] font-display text-[17px] leading-relaxed text-heading sm:text-[18.5px]">
+      <p className="max-w-[58ch] font-display text-[19px] leading-[1.38] tracking-[-0.01em] text-heading sm:text-[21px]">
         <span className="sr-only">VivenIQ: </span>
         {leadParagraph}
       </p>
 
       {hasEvening || message.filteredOut.length > 0 ? (
-        <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-line/70">
           {hasEvening && message.picks.length > 0 ? (
-            <div
-              role="tablist"
-              aria-label="Response layout"
-              className="inline-flex rounded-pill border border-line bg-surface-2 p-0.5"
-            >
+            <div role="tablist" aria-label="Response layout" className="flex items-center gap-6">
               <button
                 type="button"
                 role="tab"
                 aria-selected={tab === "evening"}
                 onClick={() => setTab("evening")}
                 className={cn(
-                  "rounded-pill px-3.5 py-1.5 text-[12px] font-medium transition-all",
+                  "-mb-px border-b-[1.5px] pb-2.5 text-[13px] tracking-[-0.01em] transition-colors",
                   tab === "evening"
-                    ? "bg-surface text-heading shadow-xs"
-                    : "text-fg-muted hover:text-fg",
+                    ? "border-heading font-medium text-heading"
+                    : "border-transparent font-normal text-fg-muted hover:text-heading",
                 )}
               >
-                Choreographed evening · 2 stops
+                Evening Flow
               </button>
               <button
                 type="button"
@@ -392,13 +422,13 @@ function ReplyStreamItem({
                 aria-selected={tab === "venues"}
                 onClick={() => setTab("venues")}
                 className={cn(
-                  "rounded-pill px-3.5 py-1.5 text-[12px] font-medium transition-all",
+                  "-mb-px border-b-[1.5px] pb-2.5 text-[13px] tracking-[-0.01em] transition-colors",
                   tab === "venues"
-                    ? "bg-surface text-heading shadow-xs"
-                    : "text-fg-muted hover:text-fg",
+                    ? "border-heading font-medium text-heading"
+                    : "border-transparent font-normal text-fg-muted hover:text-heading",
                 )}
               >
-                Single venues ({message.picks.length})
+                Individual Places · {message.picks.length}
               </button>
             </div>
           ) : (
@@ -410,19 +440,16 @@ function ReplyStreamItem({
               type="button"
               onClick={() => setShowScreenedOut((open) => !open)}
               aria-expanded={showScreenedOut}
-              className="inline-flex items-center gap-1.5 rounded-pill border border-line bg-surface px-3 py-1.5 text-[11.5px] text-fg-muted transition-colors hover:border-line-strong hover:text-fg"
+              className="mb-2 inline-flex items-center gap-1.5 text-[12px] text-fg-muted transition-colors hover:text-heading"
             >
-              <ShieldCheck
-                className="h-3.5 w-3.5 text-accent-ink dark:text-accent"
-                strokeWidth={1.8}
-                aria-hidden="true"
-              />
+              <SlidersHorizontal className="h-3.5 w-3.5" strokeWidth={1.4} aria-hidden="true" />
               <span>
-                Screened out {message.filteredOut.length}{" "}
-                {message.filteredOut.length === 1 ? "room" : "rooms"}
+                {message.filteredOut.length} {message.filteredOut.length === 1 ? "room" : "rooms"}{" "}
+                filtered
               </span>
               <ChevronDown
                 className={cn("h-3 w-3 transition-transform", showScreenedOut && "rotate-180")}
+                strokeWidth={1.5}
                 aria-hidden="true"
               />
             </button>
@@ -433,12 +460,12 @@ function ReplyStreamItem({
       {showScreenedOut && message.filteredOut.length > 0 ? (
         <aside
           aria-label="Excluded for balance"
-          className="rounded-xl border border-line bg-surface-2/60 px-4 py-2.5 text-[12px] text-fg-muted"
+          className="border-l border-line-strong pl-3.5 text-[12px] text-fg-muted"
         >
           <ul className="flex flex-col gap-1">
             {message.filteredOut.map((item) => (
               <li key={item.slug}>
-                <span className="font-medium text-fg">{item.title}</span> — {item.reason}
+                <span className="font-medium text-heading">{item.title}</span> — {item.reason}
               </li>
             ))}
           </ul>
@@ -454,10 +481,10 @@ function ReplyStreamItem({
 
       {message.journeys.length > 0 ? (
         <section aria-label="Curated experiences" className="flex flex-col gap-3">
-          <p className="eyebrow text-[10px] text-accent-ink dark:text-accent">
-            Curated experiences · one booking each
+          <p className="text-[11px] font-medium tracking-[0.14em] text-fg-muted uppercase">
+            Curated journeys · single pass
           </p>
-          <ul className="grid gap-4 md:grid-cols-2">
+          <ul className="grid gap-5 md:grid-cols-2">
             {message.journeys.map((journey) => (
               <JourneyCard key={journey.id} journey={journey} />
             ))}
@@ -468,7 +495,7 @@ function ReplyStreamItem({
       {(!hasEvening || tab === "venues") && message.picks.length > 0 ? (
         <ul
           className={cn(
-            "grid gap-4",
+            "grid gap-5",
             message.picks.length === 1
               ? "max-w-md grid-cols-1"
               : message.picks.length === 2
@@ -486,27 +513,18 @@ function ReplyStreamItem({
         </ul>
       ) : null}
 
-      {isLatest && !sending && (message.conciergePrompt || message.followUps.length > 0) ? (
-        <div className="flex flex-col gap-2.5 pt-1">
-          {message.conciergePrompt ? (
-            <p className="text-[12.5px] font-light text-fg-muted italic">
-              {message.conciergePrompt}
-            </p>
-          ) : null}
-          {message.followUps.length > 0 ? (
-            <div className="flex flex-wrap gap-2" aria-label="Refine">
-              {message.followUps.map((followUp) => (
-                <button
-                  key={followUp}
-                  type="button"
-                  onClick={() => onFollowUp(followUp)}
-                  className={chip}
-                >
-                  {followUp}
-                </button>
-              ))}
-            </div>
-          ) : null}
+      {isLatest && !sending && message.followUps.length > 0 ? (
+        <div className="flex flex-wrap items-center gap-2 pt-1" aria-label="Refine">
+          {message.followUps.map((followUp) => (
+            <button
+              key={followUp}
+              type="button"
+              onClick={() => onFollowUp(followUp)}
+              className={chip}
+            >
+              {followUp}
+            </button>
+          ))}
         </div>
       ) : null}
     </>
@@ -522,7 +540,7 @@ function conciseLead(text: string): string {
   return sentences.slice(0, 2).join(" ").trim();
 }
 
-/** Graceful cover media wrapper that avoids broken browser alt-text boxes when upstream images 404. */
+/** Graceful full-bleed media wrapper that degrades to an understated architectural monogram on 404s. */
 function SafeCoverImage({
   src,
   alt,
@@ -539,7 +557,7 @@ function SafeCoverImage({
   const [broken, setBroken] = useState(false);
 
   if (!src || broken) {
-    const monogram = title
+    const monogram = editorialName(title)
       .split(/\s+/)
       .filter(Boolean)
       .slice(0, 2)
@@ -550,7 +568,7 @@ function SafeCoverImage({
         aria-label={alt || title}
         className="flex h-full w-full items-center justify-center bg-gradient-to-br from-surface-2 via-surface to-surface-2"
       >
-        <span className="font-display text-[20px] tracking-widest text-fg-subtle/70">
+        <span className="font-display text-[26px] tracking-[0.22em] text-fg-subtle/60">
           {monogram || "LV"}
         </span>
       </div>
@@ -558,18 +576,21 @@ function SafeCoverImage({
   }
 
   return (
-    <Image
-      src={src}
-      alt={alt}
-      fill
-      sizes={sizes}
-      onError={() => setBroken(true)}
-      className={className}
-    />
+    <>
+      <Image
+        src={src}
+        alt={alt}
+        fill
+        sizes={sizes}
+        onError={() => setBroken(true)}
+        className={className}
+      />
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-1/3 bg-gradient-to-t from-black/35 to-transparent" />
+    </>
   );
 }
 
-/** Minimal editorial listing card — four clean essentials without walls of redundant text. */
+/** Minimal full-bleed listing card with refined monochrome typography. */
 function PickCard({
   pick,
   onSelect,
@@ -577,74 +598,52 @@ function PickCard({
   readonly pick: VivenIQPick;
   readonly onSelect?: () => void;
 }) {
-  const curation = pick.curation ?? null;
-  const dbMatch = pick.intelligence?.acousticLabel.match(/~\d+\s*dB/)?.[0] ?? null;
-  const insight = curation?.vipPerks[0] ?? pick.intelligence?.headlineWhy ?? pick.reason;
+  const name = editorialName(pick.title);
+  const subtitle = editorialSubtitle(pick.title);
+  const acoustic = calmAcousticTag(pick.intelligence?.acousticLabel);
 
   return (
-    <li className="group flex flex-col overflow-hidden rounded-card border border-line bg-surface transition-shadow duration-300 hover:shadow-card">
+    <li className="group flex flex-col">
       <Link
         href={`/experiences/${pick.slug}`}
         onClick={onSelect}
-        className="flex h-full flex-col focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        className="flex h-full flex-col gap-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
       >
-        <div className="relative aspect-[16/10] overflow-hidden bg-surface-2">
+        <div className="relative aspect-[16/10] overflow-hidden rounded-xl border border-line/60 bg-surface-2">
           <SafeCoverImage
             src={pick.coverUrl}
             alt={pick.coverAlt}
             title={pick.title}
-            sizes="(min-width: 1024px) 280px, (min-width: 640px) 50vw, 100vw"
-            className="object-cover transition-transform duration-700 group-hover:scale-[1.03]"
+            sizes="(min-width: 1024px) 300px, (min-width: 640px) 50vw, 100vw"
+            className="object-cover transition-transform duration-700 ease-out group-hover:scale-[1.03]"
           />
+          <span className="absolute bottom-2.5 left-3 inline-flex items-center gap-1 rounded-pill bg-black/55 px-2.5 py-0.5 text-[11px] font-normal text-white/95 backdrop-blur-md">
+            <Volume1 className="h-3 w-3" strokeWidth={1.4} aria-hidden="true" />
+            {acoustic}
+          </span>
         </div>
 
-        <div className="flex flex-1 flex-col gap-2 p-4">
-          <div className="flex items-center justify-between gap-2">
-            {curation ? (
-              <p className="eyebrow text-[10px] text-accent-ink dark:text-accent">
-                {curation.trackLabel}
-              </p>
-            ) : pick.categoryName ? (
-              <p className="eyebrow text-[10px] text-fg-subtle">{pick.categoryName}</p>
-            ) : (
-              <span />
-            )}
-            {dbMatch ? (
-              <span className="shrink-0 rounded-pill bg-surface-2 px-2 py-0.5 text-[10.5px] font-medium text-fg-muted tabular-nums">
-                {dbMatch}
-              </span>
-            ) : null}
+        <div className="flex flex-1 flex-col gap-1 px-0.5">
+          <div className="flex items-start justify-between gap-3">
+            <h2 className="font-display text-[19px] leading-snug tracking-[-0.01em] text-heading">
+              {name}
+            </h2>
+            <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full border border-line text-fg-muted transition-all duration-300 group-hover:border-heading group-hover:bg-heading group-hover:text-text-inverse">
+              <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.4} aria-hidden="true" />
+            </span>
           </div>
 
-          <h2 className="line-clamp-2 font-display text-[17.5px] leading-snug text-heading">
-            {pick.title}
-          </h2>
-
-          <p className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[12px] text-fg-muted">
-            <span className="inline-flex items-center gap-1">
-              <MapPin className="h-3 w-3" strokeWidth={1.8} aria-hidden="true" />
-              {pick.intelligence?.corridorLabel ?? pick.place}
-            </span>
-            <span className="text-fg-subtle">·</span>
-            <span className="inline-flex items-center gap-1">
-              <Clock className="h-3 w-3" strokeWidth={1.8} aria-hidden="true" />
-              {pick.durationLabel}
-            </span>
-          </p>
-
-          {insight ? (
-            <p className="line-clamp-2 text-[12.5px] leading-snug font-light text-fg-muted">
-              {insight}
-            </p>
+          {subtitle ? (
+            <p className="line-clamp-1 text-[13px] font-light text-fg-muted">{subtitle}</p>
           ) : null}
 
-          <div className="mt-auto flex items-center justify-between gap-3 border-t border-line pt-3">
-            <span className="text-[14px] font-medium text-heading tabular-nums">
-              {pick.priceLabel ?? "Price on the listing"}
+          <div className="mt-1 flex items-center justify-between gap-2 text-[12.5px] text-fg-muted">
+            <span className="inline-flex items-center gap-1.5">
+              <MapPin className="h-3.5 w-3.5 shrink-0" strokeWidth={1.35} aria-hidden="true" />
+              <span>{pick.intelligence?.corridorLabel ?? pick.place}</span>
             </span>
-            <span className="inline-flex items-center gap-1 text-[12px] text-fg-muted transition-colors group-hover:text-heading">
-              View
-              <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.8} aria-hidden="true" />
+            <span className="font-medium text-heading tabular-nums">
+              {pick.priceLabel ?? pick.durationLabel}
             </span>
           </div>
         </div>
@@ -803,116 +802,123 @@ function BespokeEveningCard({
   }
 
   return (
-    <section
-      aria-label="Choreographed two-act evening"
-      className="flex flex-col gap-3.5 rounded-card border border-accent/40 bg-surface p-4 shadow-card sm:p-5"
-    >
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <section aria-label="Choreographed two-act evening" className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-[11px] font-medium tracking-wider text-accent-ink uppercase dark:text-accent">
-            {plan.corridorLabel} · {plan.acousticArcLabel}
-          </p>
-          <h2 className="mt-0.5 font-display text-[19px] leading-snug text-heading sm:text-[21px]">
-            {plan.title}
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-fg-muted">
+            <span className="inline-flex items-center gap-1">
+              <MapPin className="h-3.5 w-3.5" strokeWidth={1.35} aria-hidden="true" />
+              {formatCompactArrow(plan.corridorLabel)}
+            </span>
+            <span className="text-fg-subtle">·</span>
+            <span className="inline-flex items-center gap-1">
+              <Volume1 className="h-3.5 w-3.5" strokeWidth={1.35} aria-hidden="true" />
+              Conversation-quiet
+            </span>
+            <span className="text-fg-subtle">·</span>
+            <span className="inline-flex items-center gap-1 tabular-nums">
+              <Clock className="h-3.5 w-3.5" strokeWidth={1.35} aria-hidden="true" />
+              {plan.totalDurationLabel}
+            </span>
+          </div>
+          <h2 className="mt-1 font-display text-[20px] leading-snug tracking-[-0.015em] text-heading sm:text-[22px]">
+            {formatCompactArrow(plan.title)}
           </h2>
         </div>
 
         <button
           type="button"
           onClick={copyPlanBrief}
-          className="inline-flex min-h-8 shrink-0 items-center gap-1.5 rounded-pill border border-line bg-surface-2 px-3 text-[11.5px] font-medium text-fg transition-colors hover:border-line-strong"
+          className="inline-flex min-h-8 shrink-0 items-center gap-1.5 rounded-pill border border-line bg-surface px-3 text-[12px] text-fg-muted transition-colors hover:border-line-strong hover:text-heading active:scale-[0.98]"
         >
           {copied ? (
             <>
-              <Check className="h-3.5 w-3.5 text-accent-ink dark:text-accent" strokeWidth={2} />
-              Plan copied
+              <Check className="h-3.5 w-3.5 text-heading" strokeWidth={1.6} />
+              <span>Copied</span>
             </>
           ) : (
             <>
-              <Copy className="h-3.5 w-3.5" strokeWidth={1.8} />
-              Share evening plan
+              <Share2 className="h-3.5 w-3.5" strokeWidth={1.35} />
+              <span>Share</span>
             </>
           )}
         </button>
       </div>
 
-      <ol className="grid grid-cols-1 gap-2.5 md:grid-cols-[1fr_auto_1fr] md:items-stretch">
-        {plan.stops.map((stop, idx) => (
-          <li key={`${stop.order}-${stop.slug}`} className="contents">
-            {idx === 1 && stop.transferFromPrevLabel ? (
-              <div className="flex items-center justify-center gap-1.5 py-0.5 text-[11px] font-medium text-fg-muted md:flex-col md:px-1.5 md:text-center">
-                <ArrowDown className="h-3.5 w-3.5 text-accent-ink md:hidden dark:text-accent" />
-                <ArrowRight className="hidden h-3.5 w-3.5 text-accent-ink md:block dark:text-accent" />
-                <span className="max-w-[14ch] leading-tight">
-                  {stop.transferFromPrevLabel.replace(" · ", "\n")}
-                </span>
-              </div>
-            ) : null}
+      <ol className="grid grid-cols-1 gap-5 md:grid-cols-[1fr_auto_1fr] md:items-start">
+        {plan.stops.map((stop, idx) => {
+          const name = editorialName(stop.title);
+          const subtitle = editorialSubtitle(stop.title);
+          return (
+            <li key={`${stop.order}-${stop.slug}`} className="contents">
+              {idx === 1 && stop.transferFromPrevLabel ? (
+                <div className="flex items-center justify-center gap-2 py-1 text-[11.5px] text-fg-muted md:flex-col md:px-1 md:pt-16 md:text-center">
+                  <ArrowDown className="h-3.5 w-3.5 md:hidden" strokeWidth={1.35} />
+                  <ArrowRight className="hidden h-3.5 w-3.5 md:block" strokeWidth={1.35} />
+                  <span className="max-w-[12ch] leading-tight">{stop.transferFromPrevLabel}</span>
+                </div>
+              ) : null}
 
-            <Link
-              href={`/experiences/${stop.slug}`}
-              onClick={() => onSelectStop(stop.slug)}
-              className="group flex flex-col justify-between gap-2.5 rounded-xl border border-line bg-surface-2/40 p-3.5 transition-colors hover:border-line-strong"
-            >
-              <div className="flex items-start gap-3">
-                <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-lg bg-surface-2 sm:h-20 sm:w-20">
+              <Link
+                href={`/experiences/${stop.slug}`}
+                onClick={() => onSelectStop(stop.slug)}
+                className="group flex flex-col gap-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              >
+                <div className="relative aspect-[16/10] w-full overflow-hidden rounded-xl border border-line/60 bg-surface-2">
                   <SafeCoverImage
                     src={stop.coverUrl}
                     alt={stop.coverAlt}
                     title={stop.title}
-                    sizes="80px"
-                    className="object-cover transition-transform duration-500 group-hover:scale-[1.04]"
+                    sizes="(min-width: 768px) 380px, 100vw"
+                    className="object-cover transition-transform duration-700 ease-out group-hover:scale-[1.03]"
                   />
+                  <span className="absolute top-3 left-3 rounded-pill bg-black/55 px-2.5 py-0.5 text-[11px] font-normal tracking-wide text-white/95 backdrop-blur-md tabular-nums">
+                    {ROMAN_ACTS[idx] ?? `Act ${stop.order}`} · {stop.startTimeLabel}
+                  </span>
                 </div>
 
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between gap-2 text-[11px] font-medium text-accent-ink dark:text-accent">
-                    <span className="tabular-nums">
-                      Act {stop.order} · {stop.startTimeLabel}
-                    </span>
-                    <span className="text-fg-muted tabular-nums">
-                      {stop.acousticLabel.match(/~\d+\s*dB/)?.[0] ?? stop.durationLabel}
+                <div className="flex flex-col gap-1 px-0.5">
+                  <div className="flex items-start justify-between gap-3">
+                    <h3 className="font-display text-[19px] leading-snug tracking-[-0.01em] text-heading">
+                      {name}
+                    </h3>
+                    <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full border border-line text-fg-muted transition-all duration-300 group-hover:border-heading group-hover:bg-heading group-hover:text-text-inverse">
+                      <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.4} aria-hidden="true" />
                     </span>
                   </div>
-                  <h3 className="mt-0.5 line-clamp-2 font-display text-[15.5px] leading-snug text-heading group-hover:underline">
-                    {stop.title}
-                  </h3>
-                  {stop.privilegeNote ? (
-                    <p className="mt-1 line-clamp-1 text-[11.5px] font-light text-fg-muted">
-                      {stop.privilegeNote}
-                    </p>
-                  ) : null}
-                </div>
-              </div>
 
-              <div className="flex items-center justify-between gap-2 border-t border-line/70 pt-2 text-[12px]">
-                <span className="font-medium text-heading tabular-nums">
-                  {stop.priceLabel ?? "See listing"}
-                </span>
-                <span className="inline-flex items-center gap-1 text-fg-muted group-hover:text-heading">
-                  {stop.durationLabel} · View
-                  <ArrowRight className="h-3 w-3" strokeWidth={1.8} aria-hidden="true" />
-                </span>
-              </div>
-            </Link>
-          </li>
-        ))}
+                  {subtitle ? (
+                    <p className="line-clamp-1 text-[13px] font-light text-fg-muted">{subtitle}</p>
+                  ) : null}
+
+                  <div className="mt-1 flex items-center justify-between gap-2 text-[12.5px] text-fg-muted">
+                    <span>{calmAcousticTag(stop.acousticLabel)}</span>
+                    <span className="font-medium text-heading tabular-nums">
+                      {stop.priceLabel ?? stop.durationLabel}
+                    </span>
+                  </div>
+                </div>
+              </Link>
+            </li>
+          );
+        })}
       </ol>
 
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-2.5 text-[12px]">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line/60 pt-3 text-[12.5px] text-fg-muted">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
           {plan.totalPriceLabel ? (
-            <span className="font-medium text-heading tabular-nums">{plan.totalPriceLabel}</span>
+            <span className="font-medium text-heading tabular-nums">
+              {formatCompactPrice(plan.totalPriceLabel)}
+            </span>
           ) : null}
-          <span className="text-fg-muted tabular-nums">{plan.totalDurationLabel} flow</span>
           {plan.timeSavedLabel ? (
-            <span className="inline-flex items-center gap-1 text-fg-muted">
-              <Timer className="h-3 w-3" strokeWidth={1.8} aria-hidden="true" />
+            <span className="inline-flex items-center gap-1">
+              <Timer className="h-3.5 w-3.5" strokeWidth={1.35} aria-hidden="true" />
               {plan.timeSavedLabel}
             </span>
           ) : null}
         </div>
-        <span className="text-[11px] text-fg-subtle">{plan.partyLabel}</span>
+        <span className="text-[12px] text-fg-subtle">{plan.partyLabel}</span>
       </div>
     </section>
   );
