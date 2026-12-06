@@ -4,16 +4,20 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import Image from "next/image";
 import Link from "next/link";
 import {
+  ArrowDown,
   ArrowRight,
   ArrowUp,
   Check,
   ChevronRight,
   Clock,
+  Copy,
   Crown,
   Map as MapIcon,
   MapPin,
   RotateCcw,
+  ShieldCheck,
   Timer,
+  Volume2,
 } from "lucide-react";
 
 import { ApiError, api } from "@/lib/api-client";
@@ -22,6 +26,8 @@ import {
   VIVENIQ_LIMITS,
   VIVENIQ_STARTERS,
   seenJourneyKey,
+  type VivenIQEveningPlan,
+  type VivenIQFilteredNote,
   type VivenIQJourney,
   type VivenIQPick,
   type VivenIQReply,
@@ -49,6 +55,9 @@ type Message =
       readonly text: string;
       readonly picks: readonly VivenIQPick[];
       readonly journeys: readonly VivenIQJourney[];
+      readonly eveningPlan: VivenIQEveningPlan | null;
+      readonly filteredOut: readonly VivenIQFilteredNote[];
+      readonly conciergePrompt: string | null;
       readonly followUps: readonly string[];
     };
 
@@ -112,6 +121,9 @@ export function VivenIQChat({ initialQuery }: { readonly initialQuery?: string }
             text: result.reply,
             picks: result.picks,
             journeys: result.journeys ?? [],
+            eveningPlan: result.eveningPlan ?? null,
+            filteredOut: result.filteredOut ?? [],
+            conciergePrompt: result.conciergePrompt ?? null,
             followUps: result.followUps,
           },
         ]);
@@ -251,6 +263,15 @@ export function VivenIQChat({ initialQuery }: { readonly initialQuery?: string }
                   {message.text}
                 </p>
 
+                {message.eveningPlan ? (
+                  <BespokeEveningCard
+                    plan={message.eveningPlan}
+                    onSelectStop={(slug) =>
+                      sendTelemetry([{ type: "card_click", experienceId: slug }])
+                    }
+                  />
+                ) : null}
+
                 {message.journeys.length > 0 ? (
                   <section aria-label="Curated experiences" className="flex flex-col gap-3">
                     <p className="eyebrow text-[10px] text-accent-ink dark:text-accent">
@@ -265,23 +286,59 @@ export function VivenIQChat({ initialQuery }: { readonly initialQuery?: string }
                 ) : null}
 
                 {message.picks.length > 0 ? (
-                  <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                    {message.picks.map((pick) => (
-                      <PickCard
-                        key={pick.slug}
-                        pick={pick}
-                        onSelect={() =>
-                          sendTelemetry([
-                            {
-                              type: "card_click",
-                              experienceId: pick.slug,
-                              ...(pick.curation ? { track: pick.curation.track } : {}),
-                            },
-                          ])
-                        }
+                  <section aria-label="Individual options" className="flex flex-col gap-2.5">
+                    {message.eveningPlan ? (
+                      <p className="eyebrow text-[10px] text-fg-subtle">
+                        Or pick a single venue stand-alone
+                      </p>
+                    ) : null}
+                    <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                      {message.picks.map((pick) => (
+                        <PickCard
+                          key={pick.slug}
+                          pick={pick}
+                          onSelect={() =>
+                            sendTelemetry([
+                              {
+                                type: "card_click",
+                                experienceId: pick.slug,
+                                ...(pick.curation ? { track: pick.curation.track } : {}),
+                              },
+                            ])
+                          }
+                        />
+                      ))}
+                    </ul>
+                  </section>
+                ) : null}
+
+                {message.filteredOut.length > 0 ? (
+                  <aside
+                    aria-label="Excluded for balance"
+                    className="rounded-card border border-line bg-surface-2/60 px-4 py-3"
+                  >
+                    <p className="inline-flex items-center gap-1.5 text-[11px] font-medium tracking-wide text-fg-muted uppercase">
+                      <ShieldCheck
+                        className="h-3.5 w-3.5 text-accent-ink dark:text-accent"
+                        strokeWidth={1.8}
+                        aria-hidden="true"
                       />
-                    ))}
-                  </ul>
+                      Screened out for tonight’s balance
+                    </p>
+                    <ul className="mt-2 flex flex-col gap-1">
+                      {message.filteredOut.map((item) => (
+                        <li key={item.slug} className="text-[12px] text-fg-muted">
+                          <span className="font-medium text-fg">{item.title}</span> — {item.reason}
+                        </li>
+                      ))}
+                    </ul>
+                  </aside>
+                ) : null}
+
+                {message === latestReply && message.conciergePrompt && !sending ? (
+                  <p className="text-[13px] font-light text-fg-muted italic">
+                    {message.conciergePrompt}
+                  </p>
                 ) : null}
 
                 {message === latestReply && message.followUps.length > 0 && !sending ? (
@@ -407,15 +464,25 @@ function PickCard({
           <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px] text-fg-muted">
             <span className="inline-flex items-center gap-1">
               <MapPin className="h-3.5 w-3.5" strokeWidth={1.8} aria-hidden="true" />
-              {pick.place}
+              {pick.intelligence?.corridorLabel ?? pick.place}
             </span>
             <span className="inline-flex items-center gap-1">
               <Clock className="h-3.5 w-3.5" strokeWidth={1.8} aria-hidden="true" />
               {pick.durationLabel}
             </span>
           </p>
-          {pick.reason ? (
-            <p className="text-[12.5px] leading-snug font-light text-fg">{pick.reason}</p>
+          {pick.intelligence ? (
+            <p className="inline-flex items-center gap-1.5 text-[11.5px] font-medium text-accent-ink dark:text-accent">
+              <Volume2 className="h-3.5 w-3.5 shrink-0" strokeWidth={1.8} aria-hidden="true" />
+              <span>
+                {pick.intelligence.acousticLabel} · {pick.intelligence.settingLabel}
+              </span>
+            </p>
+          ) : null}
+          {pick.intelligence?.headlineWhy || pick.reason ? (
+            <p className="text-[12.5px] leading-snug font-light text-fg">
+              {pick.intelligence?.headlineWhy ?? pick.reason}
+            </p>
           ) : null}
 
           {curation ? (
@@ -574,5 +641,159 @@ function JourneyCard({ journey }: { readonly journey: VivenIQJourney }) {
         </div>
       </div>
     </li>
+  );
+}
+
+/**
+ * Dynamic, single-corridor two-act evening choreographed live by VivenIQ.
+ */
+function BespokeEveningCard({
+  plan,
+  onSelectStop,
+}: {
+  readonly plan: VivenIQEveningPlan;
+  readonly onSelectStop: (slug: string) => void;
+}) {
+  const [copied, setCopied] = useState(false);
+
+  async function copyPlanBrief() {
+    const lines = [
+      `La Vivenzia — ${plan.title}`,
+      `${plan.corridorLabel} · ${plan.acousticArcLabel}`,
+      "",
+      ...plan.stops.map(
+        (s) =>
+          `Act ${s.order} (~${s.startTimeLabel} · ${s.durationLabel}): ${s.title}${s.priceLabel ? ` (${s.priceLabel})` : ""} — ${s.acousticLabel}`,
+      ),
+      plan.totalPriceLabel ? `\nEstimated combined total: ${plan.totalPriceLabel}` : "",
+    ].filter(Boolean);
+    try {
+      await navigator.clipboard.writeText(lines.join("\n"));
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2400);
+    } catch {
+      // Clipboard unavailable outside secure origin.
+    }
+  }
+
+  return (
+    <section
+      aria-label="Choreographed two-act evening"
+      className="flex flex-col gap-4 rounded-card border border-accent/45 bg-surface p-5 shadow-card"
+    >
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <p className="eyebrow text-[10px] text-accent-ink dark:text-accent">
+            Choreographed Evening · {plan.corridorLabel} · {plan.acousticArcLabel}
+          </p>
+          <h2 className="mt-1 font-display text-[21px] leading-snug text-heading">{plan.title}</h2>
+          <p className="mt-1 max-w-[60ch] text-[13px] leading-relaxed font-light text-fg-muted">
+            {plan.subtitle}
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={copyPlanBrief}
+          className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-pill border border-line bg-surface-2 px-3 text-[12px] font-medium text-fg transition-colors hover:border-line-strong"
+        >
+          {copied ? (
+            <>
+              <Check className="h-3.5 w-3.5 text-accent-ink dark:text-accent" strokeWidth={2} />
+              Plan copied
+            </>
+          ) : (
+            <>
+              <Copy className="h-3.5 w-3.5" strokeWidth={1.8} />
+              Share evening plan
+            </>
+          )}
+        </button>
+      </div>
+
+      <ol className="flex flex-col gap-3">
+        {plan.stops.map((stop) => (
+          <li key={`${stop.order}-${stop.slug}`} className="flex flex-col gap-2">
+            {stop.transferFromPrevLabel ? (
+              <div className="flex items-center gap-2 pl-3 text-[11.5px] font-medium text-fg-muted">
+                <ArrowDown
+                  className="h-3.5 w-3.5 text-accent-ink dark:text-accent"
+                  strokeWidth={1.8}
+                  aria-hidden="true"
+                />
+                <span>Then {stop.transferFromPrevLabel} (same corridor)</span>
+              </div>
+            ) : null}
+
+            <Link
+              href={`/experiences/${stop.slug}`}
+              onClick={() => onSelectStop(stop.slug)}
+              className="group flex flex-col gap-3 rounded-card border border-line bg-surface-2/40 p-3.5 transition-colors hover:border-line-strong sm:flex-row sm:items-center"
+            >
+              <div className="relative aspect-[4/3] w-full shrink-0 overflow-hidden rounded-lg bg-surface-2 sm:w-28">
+                {stop.coverUrl ? (
+                  <Image
+                    src={stop.coverUrl}
+                    alt={stop.coverAlt}
+                    fill
+                    sizes="120px"
+                    className="object-cover transition-transform duration-500 group-hover:scale-[1.04]"
+                  />
+                ) : null}
+              </div>
+
+              <div className="flex min-w-0 flex-1 flex-col gap-1">
+                <div className="flex flex-wrap items-center gap-2 text-[11px] font-medium text-accent-ink dark:text-accent">
+                  <span className="tabular-nums">
+                    Act {stop.order} · ~{stop.startTimeLabel}
+                  </span>
+                  <span className="text-fg-subtle">·</span>
+                  <span>{stop.roleLabel}</span>
+                </div>
+                <h3 className="font-display text-[17px] leading-snug text-heading group-hover:underline">
+                  {stop.title}
+                </h3>
+                <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-fg-muted">
+                  <span>{stop.acousticLabel}</span>
+                  <span>·</span>
+                  <span>{stop.durationLabel}</span>
+                </p>
+                {stop.privilegeNote ? (
+                  <p className="text-[12px] font-light text-fg-muted italic">
+                    {stop.privilegeNote}
+                  </p>
+                ) : null}
+              </div>
+
+              <div className="flex items-center justify-between gap-3 sm:flex-col sm:items-end">
+                <span className="text-[13.5px] font-medium text-heading tabular-nums">
+                  {stop.priceLabel ?? "See listing"}
+                </span>
+                <span className="inline-flex items-center gap-1 text-[12px] text-fg-muted group-hover:text-heading">
+                  View
+                  <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.8} aria-hidden="true" />
+                </span>
+              </div>
+            </Link>
+          </li>
+        ))}
+      </ol>
+
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-3 text-[12.5px]">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          {plan.totalPriceLabel ? (
+            <span className="font-medium text-heading tabular-nums">{plan.totalPriceLabel}</span>
+          ) : null}
+          <span className="text-fg-muted tabular-nums">{plan.totalDurationLabel} flow</span>
+          {plan.timeSavedLabel ? (
+            <span className="inline-flex items-center gap-1 text-fg-muted">
+              <Timer className="h-3.5 w-3.5" strokeWidth={1.8} aria-hidden="true" />
+              {plan.timeSavedLabel}
+            </span>
+          ) : null}
+        </div>
+        <span className="text-[11.5px] text-fg-subtle">{plan.partyLabel}</span>
+      </div>
+    </section>
   );
 }

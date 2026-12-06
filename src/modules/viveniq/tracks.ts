@@ -312,12 +312,11 @@ function describeTaste(
   }
   if (bypassedHighOctane) clauses.push("set the high-decibel rooms aside");
 
-  const cluster = picks
-    .map((pick) => inPreferredCluster(pick.experience, taste))
-    .find((key): key is ClusterKey => key !== null);
+  // Only claim locality if the primary venue (or majority of picks) is inside that cluster.
+  const cluster = picks[0] ? inPreferredCluster(picks[0].experience, taste) : null;
   if (cluster) {
     const label = CLUSTER_OPTIONS.find((option) => option.value === cluster)!.label;
-    clauses.push(`kept you close to ${label}`);
+    clauses.push(`kept your anchor close to ${label}`);
   }
 
   if (clauses.length === 0) return null;

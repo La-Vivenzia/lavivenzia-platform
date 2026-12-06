@@ -358,3 +358,97 @@ describe("PGVector codec, unmigrated Postgres fallback & asymmetric embedding ca
     expect(docCallsAfterSecond).toBe(1);
   });
 });
+
+describe("Phase 2 Evening Choreographer, Corridor Integrity & Pick Intelligence", () => {
+  const service = new VivenIQService({
+    discovery: {
+      browse: (filters) => pilotDiscovery.browse(filters),
+      featured: (limit) => pilotDiscovery.featured(limit),
+      categories: async () =>
+        CATEGORY_DEFINITIONS.map((c, idx) => ({
+          id: c.key,
+          key: c.key,
+          name: c.name,
+          description: c.description,
+          position: idx,
+          experienceCount: 1,
+          coverUrl: null,
+        })),
+    },
+    semantic: new InMemorySemanticIndex(null),
+  });
+
+  it("choreographs a single-corridor two-act evening, surfaces blocked venues, and enriches card intelligence", async () => {
+    const result = await service.respond({
+      message: "mujhe beer pini hai, club aur loud dj mat rakhna",
+      preferences: {
+        dietary: [],
+        vibes: ["sunset_retreats", "culinary_tastings"],
+        clusters: ["viman_nagar"],
+      },
+    });
+
+    expect(result.picks[0]?.slug).toBe("toit-brewery-craft-beer-tasting-kalyani-viman");
+    expect(result.picks[0]?.intelligence?.acousticLabel).toContain("dB");
+    expect(result.picks[0]?.intelligence?.corridorLabel).toContain("Viman Nagar");
+    expect(result.picks[0]?.intelligence?.headlineWhy).not.toContain('Matches "beer"');
+
+    // Dynamic two-act flow anchored in the same Viman-Kalyani corridor (never jumping 10km mid-evening).
+    expect(result.eveningPlan).toBeDefined();
+    expect(result.eveningPlan?.stops).toHaveLength(2);
+    expect(result.eveningPlan?.stops[0]?.slug).toBe(
+      "toit-brewery-craft-beer-tasting-kalyani-viman",
+    );
+    expect(result.eveningPlan?.stops[1]?.slug).toBe(
+      "shizusan-dimsum-sushi-tasting-phoenix-marketcity",
+    );
+    expect(result.eveningPlan?.stops[1]?.transferFromPrevLabel).toMatch(/km|m/);
+    expect(result.eveningPlan?.totalPriceLabel).toContain("per person");
+
+    // Screened-out transparency receipt proves loud nightlife was blocked while chill alfresco pubs stay eligible.
+    expect(result.filteredOut?.some((f) => f.slug === "agent-jacks-interactive-bidding-bar")).toBe(
+      true,
+    );
+    expect(result.filteredOut?.some((f) => f.slug === "the-beer-cafe-global-taps-amanora")).toBe(
+      false,
+    );
+    expect(result.conciergePrompt).toContain("party size");
+  });
+
+  it("never sends a casual beer patron into a massage parlor for Act 2 — pairs calm garden dining instead", async () => {
+    const result = await service.respond({
+      message: "beer pini hai Seasons Hadapsar mein, loud dj mat rakhna",
+      preferences: {
+        dietary: [],
+        vibes: ["sunset_retreats"],
+        clusters: ["hadapsar"],
+      },
+    });
+
+    expect(result.eveningPlan?.stops).toHaveLength(2);
+    expect(result.eveningPlan?.stops[1]?.slug).not.toBe(
+      "o2-spa-aromatherapy-and-reflexology-seasons",
+    );
+    expect([
+      "the-flour-works-european-garden-brunch",
+      "cafe-peter-korean-bingsu-and-ramen-hadapsar",
+      "cinepolis-vip-luxury-cinema-seasons",
+      "absolute-barbecues-wish-grill-seasons",
+    ]).toContain(result.eveningPlan?.stops[1]?.slug);
+  });
+
+  it("scales composed evening economics cleanly using verified party quotes", async () => {
+    const result = await service.respond({
+      message: "beer pini hai Viman Nagar mein, loud dj mat rakhna for 2 people",
+      preferences: {
+        dietary: [],
+        vibes: ["culinary_tastings"],
+        clusters: ["viman_nagar"],
+      },
+    });
+
+    expect(result.eveningPlan?.stops).toHaveLength(2);
+    expect(result.eveningPlan?.totalPriceLabel).toContain("for 2 across both stops");
+    expect(result.eveningPlan?.partyLabel).toBe("Total for 2 guests");
+  });
+});

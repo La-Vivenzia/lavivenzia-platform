@@ -16,7 +16,13 @@ import {
   refineIntentWithLlm,
   type ParsedIntent,
 } from "@/modules/ai-engine/intent-parser";
-import { rankHybridCandidates, type RankingWeights } from "@/modules/ai-engine/hybrid-ranker";
+import { rankHybridWithAudit, type RankingWeights } from "@/modules/ai-engine/hybrid-ranker";
+import {
+  buildConciergePrompt,
+  buildPickIntelligence,
+  collectFilteredNotes,
+  composeBespokeEvening,
+} from "@/modules/ai-engine/evening-composer";
 import {
   buildExperienceDocument,
   computeConceptOverlap,
@@ -25,9 +31,12 @@ import {
 import { composeJourneyLead, selectJourneys, toVivenIQJourney } from "@/modules/viveniq/journeys";
 import {
   VIVENIQ_LIMITS,
+  type VivenIQEveningPlan,
+  type VivenIQFilteredNote,
   type VivenIQJourney,
   type VivenIQPick,
   type VivenIQPickCuration,
+  type VivenIQPickIntelligence,
   type VivenIQReply,
 } from "@/modules/viveniq/options";
 import { MOOD_INTENTS, selectTrackPicks } from "@/modules/viveniq/tracks";
@@ -103,7 +112,11 @@ function toPickCuration(experience: ExperienceSummary): VivenIQPickCuration | nu
   };
 }
 
-function toPick(experience: ExperienceSummary, reason: string): VivenIQPick {
+function toPick(
+  experience: ExperienceSummary,
+  reason: string,
+  intelligence?: VivenIQPickIntelligence | null,
+): VivenIQPick {
   return {
     slug: experience.slug,
     title: experience.title,
@@ -117,6 +130,7 @@ function toPick(experience: ExperienceSummary, reason: string): VivenIQPick {
     coverAlt: experience.coverAlt ?? "",
     reason,
     curation: toPickCuration(experience),
+    ...(intelligence ? { intelligence } : {}),
   };
 }
 
@@ -209,7 +223,8 @@ export const VIVENIQ_SYSTEM_PROMPT = [
   "RULE 2 - STRICT DOMAIN: You exclusively attend to experiential journeys, dining, tastings, wellness, and bespoke escapes at La Vivenzia. If the traveller asks for code, programming, homework, technical tasks, or unrelated trivia, deflect graciously back to La Vivenzia: 'I exist exclusively to choreograph your journeys and private escapes at La Vivenzia. Shall I curate an evening of craft tastings or a serene poolside retreat for you instead?'",
   "RULE 3 - ZERO HALLUCINATIONS: Speak only about the verified candidate experiences provided in this prompt. Never invent venues, prices, or slots, and never embellish an experience beyond what its details support.",
   "RULE 4 - CONCISE OUTPUT: Reply in 2-3 engaging sentences — up to 5 when presenting curated tracks — that speak directly to the traveller's mood or craving and introduce the curated picks by name.",
-  "Never state prices, currency, numbers, times, table numbers, minutes saved or availability: the experience cards show the verified values beside your words.",
+  "Never state or echo ANY digits, currency symbols, clock times, table numbers, minutes, or numerals (e.g. write 'upper deck corner table' or 'two evening stops' — NEVER '14', '7:15', '45', or '2'): the UI cards render verified numbers beside your words.",
+  "When blockedVenues are included, briefly note in one clause how high-noise or off-fit venues were screened out; when composedEvening is included, speak naturally about how the opening venue flows cleanly into the calm second act.",
   'Respond as JSON: {"reply":"<your words>"}.',
 ].join("\n");
 
@@ -415,7 +430,7 @@ export class VivenIQService {
       );
     });
 
-    const ranked = rankHybridCandidates({
+    const { ranked, excluded } = rankHybridWithAudit({
       candidates: fittingPool.map((c) => ({
         experience: c.experience,
         matchedTerms: c.matched,
@@ -431,6 +446,9 @@ export class VivenIQService {
       seen,
       ...(weights ? { weights } : {}),
     });
+
+    const filteredOut = collectFilteredNotes(excluded);
+    const excludedIds = new Set(excluded.map((e) => e.candidate.experience.id));
 
     // Exclude negated / over-budget items and propagate hybrid relevance into contrasting track selection.
     const eligibleForTracks: Candidate[] = ranked
@@ -481,7 +499,32 @@ export class VivenIQService {
       }
       if (reasons.length === 0 && mood) reasons.push(mood.reason);
       if (intent.partySize !== null) reasons.push(`Hosts a party of ${intent.partySize}`);
-      return toPick(candidate.experience, reasons.join(" · "));
+
+      const intelligence = buildPickIntelligence({
+        experience: candidate.experience,
+        intent,
+        preferences,
+        matchedCluster: meta?.matchedCluster ?? null,
+        ...(mood ? { moodReason: mood.reason } : {}),
+      });
+      return toPick(candidate.experience, reasons.join(" · "), intelligence);
+    });
+
+    // Build dynamic two-act evening itinerary when not already showing pre-packaged Journeys.
+    const compositionPool = fullPool.length > 0 ? fullPool : poolExperiences;
+    const eveningPlan =
+      journeys.length === 0 && chosenCandidates.length > 0 && compositionPool.length > 1
+        ? composeBespokeEvening({
+            anchor: chosenCandidates[0]!.experience,
+            pool: compositionPool,
+            excludedIds,
+            intent,
+            partySize: intent.partySize,
+          })
+        : null;
+    const conciergePrompt = buildConciergePrompt({
+      intent,
+      hasEveningPlan: eveningPlan !== null,
     });
 
     void this.#emitServed({
@@ -507,6 +550,7 @@ export class VivenIQService {
         picks,
         followUps: followUpsFor({ picks, party: intent.partySize, categories, category }),
         journeys,
+        ...(filteredOut.length > 0 ? { filteredOut } : {}),
       };
     }
 
@@ -518,6 +562,8 @@ export class VivenIQService {
         party: intent.partySize,
         preferences,
         tracked: tracks !== null,
+        eveningPlan,
+        filteredOut,
       });
       const reply = phrased
         ? [phrased, intent.askedTime ? TIME_NOTE : null].filter(Boolean).join(" ")
@@ -539,6 +585,9 @@ export class VivenIQService {
         reply,
         picks,
         followUps: followUpsFor({ picks, party: intent.partySize, categories, category }),
+        ...(eveningPlan ? { eveningPlan } : {}),
+        ...(filteredOut.length > 0 ? { filteredOut } : {}),
+        ...(conciergePrompt ? { conciergePrompt } : {}),
       };
     }
 
@@ -630,6 +679,8 @@ export class VivenIQService {
     readonly party: number | null;
     readonly preferences: TravelPreferences | null;
     readonly tracked: boolean;
+    readonly eveningPlan: VivenIQEveningPlan | null;
+    readonly filteredOut: readonly VivenIQFilteredNote[];
   }): Promise<string | null> {
     const llm = this.#llm;
     if (!llm) return null;
@@ -647,6 +698,26 @@ export class VivenIQService {
             : null,
       },
       presentAsCuratedTracks: input.tracked,
+      ...(input.eveningPlan
+        ? {
+            composedEvening: {
+              corridor: input.eveningPlan.corridorLabel,
+              acts: input.eveningPlan.stops.map((s) => ({
+                role: s.roleLabel,
+                venue: shortTitle(s.title),
+                acoustic: s.acousticLabel,
+              })),
+            },
+          }
+        : {}),
+      ...(input.filteredOut.length > 0
+        ? {
+            blockedVenues: input.filteredOut.map((f) => ({
+              venue: f.title,
+              whyBlocked: f.reason,
+            })),
+          }
+        : {}),
       experiences: input.picks.map((pick) => ({
         title: pick.title,
         slug: pick.slug,
@@ -655,6 +726,7 @@ export class VivenIQService {
         price: pick.priceLabel,
         duration: pick.durationLabel,
         matchReasons: pick.reason,
+        ...(pick.intelligence ? { narrativeWhy: pick.intelligence.headlineWhy } : {}),
         ...(pick.curation
           ? {
               curationTrack: pick.curation.trackLabel,

@@ -1,5 +1,9 @@
+import { PILOT_EXPERIENCES } from "@/data/pune-pilot";
 import type { ExperienceSummary } from "@/modules/discovery/ports";
 import type { CurationTrack } from "@/modules/discovery/curation";
+import { HOTSPOTS } from "@/modules/concierge/options";
+import { distanceMetres } from "@/modules/concierge/places";
+import type { Coordinates } from "@/modules/discovery/geo";
 import { listCuratedJourneys, type SensoryProfile } from "@/modules/journeys/data";
 import { computeSensoryMatch } from "@/modules/viveniq/sensory-vector";
 import type { AcousticComfort, SeatingPreference, TasteGenome } from "@/modules/taste-genome/types";
@@ -46,7 +50,55 @@ export interface RankedResult {
   readonly totalScore: number;
   readonly violatesAvoid: boolean;
   readonly exceedsBudget: boolean;
+  readonly excludeReasons: readonly string[];
+  readonly matchedCluster: ClusterKey | null;
   readonly reasonHints: readonly string[];
+}
+
+export interface VenueGeo {
+  readonly latitude: number;
+  readonly longitude: number;
+  readonly addressLine: string;
+}
+
+const PILOT_GEO_BY_SLUG: ReadonlyMap<string, VenueGeo> = new Map(
+  PILOT_EXPERIENCES.map((exp) => [
+    exp.slug,
+    { latitude: exp.latitude, longitude: exp.longitude, addressLine: exp.addressLine },
+  ]),
+);
+
+const hotspot = (id: "seasons" | "amanora" | "viman_nagar"): Coordinates => {
+  const found = HOTSPOTS.find((entry) => entry.id === id)!;
+  return { latitude: found.latitude, longitude: found.longitude };
+};
+
+export const CLUSTER_COORDINATES: Readonly<Record<ClusterKey, Coordinates>> = {
+  viman_nagar: hotspot("viman_nagar"),
+  kalyani_nagar: { latitude: 18.5482, longitude: 73.9033 },
+  hadapsar: hotspot("seasons"),
+  amanora: hotspot("amanora"),
+};
+
+/** Resolve verified lat/lng coordinates and street line for known catalogue venues. */
+export function resolveVenueGeo(experience: Pick<ExperienceSummary, "slug">): VenueGeo | null {
+  return PILOT_GEO_BY_SLUG.get(experience.slug) ?? null;
+}
+
+/** Geodesic distance in metres from a venue to the nearest requested neighborhood corridor. */
+export function corridorDistanceMetres(
+  experience: Pick<ExperienceSummary, "slug">,
+  clusters: readonly ClusterKey[],
+): number | null {
+  if (clusters.length === 0) return null;
+  const geo = resolveVenueGeo(experience);
+  if (!geo) return null;
+  let best = Infinity;
+  for (const cluster of clusters) {
+    const d = distanceMetres(geo, CLUSTER_COORDINATES[cluster]);
+    if (d < best) best = d;
+  }
+  return Number.isFinite(best) ? best : null;
 }
 
 const CLUSTER_TEXT: Readonly<Record<ClusterKey, RegExp>> = {
@@ -102,20 +154,8 @@ export function inferExperienceSensory(experience: ExperienceSummary): SensoryPr
     },
   };
 
-  for (const journey of listCuratedJourneys()) {
-    if (journey.chapters.some((ch) => ch.experienceSlug === experience.slug)) {
-      const sensory = journey.sensoryProfile;
-      if (/\b(spa|aromatherapy|reflexology|meditation|quiet|walk)\b/.test(text)) {
-        return {
-          ...sensory,
-          acousticDecibels: Math.min(sensory.acousticDecibels, 48),
-          seatingPrivacy: "secluded",
-        };
-      }
-      return sensory;
-    }
-  }
-
+  // Derive each venue's own sensory envelope from its curated mood track and copy,
+  // avoiding cross-contamination from multi-tempo packaged journeys.
   const profile: SensoryProfile = track
     ? { ...baseByTrack[track] }
     : {
@@ -126,24 +166,88 @@ export function inferExperienceSensory(experience: ExperienceSummary): SensoryPr
         secretRitual: "",
       };
 
+  const matchedJourney = listCuratedJourneys().find((journey) =>
+    journey.chapters.some((ch) => ch.experienceSlug === experience.slug),
+  );
+  const contrastNote = matchedJourney?.sensoryProfile.secretRitual ?? "";
+
   if (/\b(spa|massage|sound healing|reflexology|quiet|mindful|lake|sunset walk)\b/.test(text)) {
-    return { ...profile, acousticDecibels: 45, seatingPrivacy: "secluded", lightingLux: 55 };
+    return {
+      ...profile,
+      acousticDecibels: Math.min(profile.acousticDecibels, 45),
+      seatingPrivacy: "secluded",
+      lightingLux: 55,
+      secretRitual: contrastNote,
+    };
   }
   if (/\b(bowling|arcade|vr|laser|bidding|dj|nightlife|party|club)\b/.test(text)) {
-    return { ...profile, acousticDecibels: 82, seatingPrivacy: "open", lightingLux: 200 };
+    return {
+      ...profile,
+      acousticDecibels: 82,
+      seatingPrivacy: "open",
+      lightingLux: 200,
+      secretRitual: contrastNote,
+    };
+  }
+  if (/\b(coffee|espresso|roastery|brunch|sourdough|pottery|clay|workshop)\b/.test(text)) {
+    return {
+      ...profile,
+      acousticDecibels: Math.min(profile.acousticDecibels, 54),
+      secretRitual: contrastNote,
+    };
   }
   if (/\b(rooftop|terrace|alfresco|garden|open-air)\b/.test(text)) {
-    return { ...profile, acousticDecibels: 64, seatingPrivacy: "open", lightingLux: 100 };
+    return {
+      ...profile,
+      acousticDecibels: Math.min(profile.acousticDecibels, 64),
+      seatingPrivacy: "open",
+      lightingLux: 100,
+      secretRitual: contrastNote,
+    };
   }
-  return profile;
+  return { ...profile, secretRitual: contrastNote };
 }
 
-function checkAvoidViolation(
+/**
+ * Human-readable acoustic & room-setting tags grounded in `inferExperienceSensory`.
+ */
+export function describeVenueSensory(experience: ExperienceSummary): {
+  readonly sensory: SensoryProfile;
+  readonly acousticLabel: string;
+  readonly settingLabel: string;
+} {
+  const sensory = inferExperienceSensory(experience);
+  const db = Math.round(sensory.acousticDecibels);
+  const acousticLabel =
+    db <= 48
+      ? `Whisper quiet (~${db} dB)`
+      : db <= 64
+        ? `Conversation-safe (~${db} dB)`
+        : db <= 72
+          ? `Warm social buzz (~${db} dB)`
+          : `High-energy sound (~${db} dB)`;
+
+  const text = `${experience.title} ${experience.summary ?? ""}`.toLowerCase();
+  const settingLabel = /\b(rooftop|terrace|alfresco|open-air|patio)\b/.test(text)
+    ? "Open-air terrace"
+    : /\b(garden|lake)\b/.test(text)
+      ? "Garden sanctuary"
+      : sensory.seatingPrivacy === "secluded"
+        ? "Secluded setting"
+        : sensory.seatingPrivacy === "semi-private"
+          ? "Semi-private seating"
+          : "Lively social floor";
+
+  return { sensory, acousticLabel, settingLabel };
+}
+
+function findAvoidReasons(
   experience: ExperienceSummary,
   avoidConcepts: readonly string[],
-): boolean {
-  if (avoidConcepts.length === 0) return false;
+): string[] {
+  if (avoidConcepts.length === 0) return [];
   const track = experience.curation?.curationTrack ?? "";
+  const sensory = inferExperienceSensory(experience);
   const haystack = [
     experience.title,
     experience.summary ?? "",
@@ -154,18 +258,23 @@ function checkAvoidViolation(
     .join(" ")
     .toLowerCase();
 
+  const reasons = new Set<string>();
   for (const avoid of avoidConcepts) {
     if (avoid === "loud" || avoid === "noisy" || avoid === "dj" || avoid === "club") {
-      if (track === "HIGH_OCTANE_NIGHTLIFE") return true;
+      if (track === "HIGH_OCTANE_NIGHTLIFE" || sensory.acousticDecibels >= 78) {
+        reasons.add(`High-energy room (~${Math.round(sensory.acousticDecibels)} dB club/DJ floor)`);
+      }
+      continue;
     }
     if (avoid === "alcohol" && /\b(beer|brew|wine|cocktail|bar|pub|taproom)\b/.test(haystack)) {
-      return true;
+      reasons.add("Alcohol-focused bar setting");
+      continue;
     }
     if (new RegExp(`\\b${avoid.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(haystack)) {
-      return true;
+      reasons.add(`Matches excluded "${avoid}"`);
     }
   }
-  return false;
+  return [...reasons];
 }
 
 function scoreSensoryIntentAndGenome(input: {
@@ -237,43 +346,77 @@ function genomeAndProfileAffinity(input: {
   readonly intent: ParsedIntent;
   readonly preferences?: TravelPreferences | null;
   readonly genome?: TasteGenome | null;
-}): { readonly score: number; readonly clusterMatch: ClusterKey | null } {
+}): {
+  readonly score: number;
+  readonly clusterMatch: ClusterKey | null;
+  readonly explicitCorridorMismatch: boolean;
+} {
   const profileBoost = tasteAffinity(input.experience, input.preferences); // [-1, 1.5]
   const track = input.experience.curation?.curationTrack;
   const genomeTrackScore =
     track && input.genome ? (input.genome.trackAffinity[track] ?? 0.2) * 2.5 : 0.5;
 
+  const targetClusters =
+    input.intent.preferredClusters.length > 0
+      ? input.intent.preferredClusters
+      : (input.preferences?.clusters ?? []);
+
   const text = `${input.experience.title} ${input.experience.summary ?? ""}`;
-  const requestedCluster =
-    input.intent.preferredClusters.find((c) => CLUSTER_TEXT[c].test(text)) ?? null;
-  const clusterBoost = requestedCluster ? 0.45 : 0;
+  const textCluster = targetClusters.find((c) => CLUSTER_TEXT[c].test(text)) ?? null;
+  const distMetres = corridorDistanceMetres(input.experience, targetClusters);
+  const geoCluster =
+    distMetres !== null && distMetres <= 3_800
+      ? (targetClusters.reduce<ClusterKey | null>((best, key) => {
+          const geo = resolveVenueGeo(input.experience);
+          if (!geo) return best;
+          if (!best) return key;
+          return distanceMetres(geo, CLUSTER_COORDINATES[key]) <
+            distanceMetres(geo, CLUSTER_COORDINATES[best])
+            ? key
+            : best;
+        }, null) ?? textCluster)
+      : null;
+
+  const clusterMatch = geoCluster ?? textCluster;
+  const explicitCorridorMismatch =
+    input.intent.preferredClusters.length > 0 && distMetres !== null && distMetres > 6_000;
+  const clusterBoost = clusterMatch ? 0.5 : explicitCorridorMismatch ? -0.35 : 0;
 
   // Normalize roughly into [0, 1]
   const raw = Math.max(
     0,
     0.35 + profileBoost * 0.25 + (genomeTrackScore - 0.5) * 0.35 + clusterBoost,
   );
-  return { score: Math.min(1, raw), clusterMatch: requestedCluster };
+  return { score: Math.min(1, raw), clusterMatch, explicitCorridorMismatch };
 }
 
-/** Rank candidate experiences across semantic, lexical, sensory, taste, and constraint axes. */
-export function rankHybridCandidates(input: {
+/** Rank candidate experiences and retain transparent audit receipts for excluded alternatives. */
+export function rankHybridWithAudit(input: {
   readonly candidates: readonly RankCandidateInput[];
   readonly intent: ParsedIntent;
   readonly preferences?: TravelPreferences | null;
   readonly genome?: TasteGenome | null;
   readonly seen: ReadonlySet<string>;
   readonly weights?: RankingWeights;
-}): RankedResult[] {
+}): {
+  readonly ranked: RankedResult[];
+  readonly excluded: RankedResult[];
+} {
   const w = input.weights ?? DEFAULT_RANKING_WEIGHTS;
 
   const results = input.candidates.map((candidate): RankedResult => {
     const { experience } = candidate;
-    const violatesAvoid = checkAvoidViolation(experience, input.intent.avoidConcepts);
+    const avoidReasons = findAvoidReasons(experience, input.intent.avoidConcepts);
+    const violatesAvoid = avoidReasons.length > 0;
     const exceedsBudget =
       input.intent.maxPriceMinor !== null &&
       experience.basePriceMinor !== null &&
       experience.basePriceMinor > input.intent.maxPriceMinor;
+
+    const excludeReasons = [
+      ...avoidReasons,
+      ...(exceedsBudget ? ["Above your budget ceiling"] : []),
+    ];
 
     const lexical = lexicalScore(candidate, input.intent);
     const sensoryScore = scoreSensoryIntentAndGenome({
@@ -295,6 +438,8 @@ export function rankHybridCandidates(input: {
       w.sensory * sensoryScore +
       w.taste * taste.score +
       w.novelty * noveltyScore;
+
+    if (taste.explicitCorridorMismatch) totalScore -= 0.25;
 
     if (input.intent.wantsOutdoor) {
       const venueText = `${experience.title} ${experience.summary ?? ""}`.toLowerCase();
@@ -320,6 +465,8 @@ export function rankHybridCandidates(input: {
       totalScore,
       violatesAvoid,
       exceedsBudget,
+      excludeReasons,
+      matchedCluster: taste.clusterMatch,
       reasonHints,
     };
   });
@@ -333,7 +480,24 @@ export function rankHybridCandidates(input: {
   const cleanCompliant = results.filter((r) => !r.violatesAvoid && !r.exceedsBudget);
   const avoidFree = results.filter((r) => !r.violatesAvoid);
 
-  if (cleanCompliant.length > 0) return cleanCompliant;
-  if (avoidFree.length > 0) return avoidFree;
-  return results;
+  const ranked =
+    cleanCompliant.length > 0 ? cleanCompliant : avoidFree.length > 0 ? avoidFree : results;
+  const chosenIds = new Set(ranked.map((r) => r.candidate.experience.id));
+  const excluded = results.filter(
+    (r) => !chosenIds.has(r.candidate.experience.id) && r.excludeReasons.length > 0,
+  );
+
+  return { ranked, excluded };
+}
+
+/** Rank candidate experiences across semantic, lexical, sensory, taste, and constraint axes. */
+export function rankHybridCandidates(input: {
+  readonly candidates: readonly RankCandidateInput[];
+  readonly intent: ParsedIntent;
+  readonly preferences?: TravelPreferences | null;
+  readonly genome?: TasteGenome | null;
+  readonly seen: ReadonlySet<string>;
+  readonly weights?: RankingWeights;
+}): RankedResult[] {
+  return rankHybridWithAudit(input).ranked;
 }

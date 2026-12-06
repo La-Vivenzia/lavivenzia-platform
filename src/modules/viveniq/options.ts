@@ -56,6 +56,66 @@ export interface VivenIQPickCuration {
   readonly curatedPairing: string | null;
 }
 
+/**
+ * Structured concierge telemetry rendered cleanly on a pick card so VivenIQ reads
+ * like a private cultural director rather than a keyword search index.
+ */
+export interface VivenIQPickIntelligence {
+  /** Acoustic profile, e.g. "Conversation-safe · ~58 dB". */
+  readonly acousticLabel: string;
+  /** Room privacy/setting label, e.g. "Semi-private mezzanine" or "Open-air oasis". */
+  readonly settingLabel: string;
+  /** Corridor distance label computed from verified coordinates when available. */
+  readonly corridorLabel: string | null;
+  /** Personalized alignment note when a strong fit applies. */
+  readonly fitLabel: string | null;
+  /** Editorial concierge explanation replacing raw keyword-match phrasing visually. */
+  readonly headlineWhy: string;
+}
+
+/** One verified stop in an AI-composed multi-act evening route. */
+export interface VivenIQEveningStop {
+  readonly order: number;
+  readonly roleLabel: string;
+  readonly slug: string;
+  readonly title: string;
+  readonly place: string;
+  /** Suggested flow clock time from catalogue timing bands (not a reserved live slot). */
+  readonly startTimeLabel: string;
+  readonly durationLabel: string;
+  readonly acousticLabel: string;
+  /** Listing's own verified price for the party. Null when unlisted. */
+  readonly priceLabel: string | null;
+  readonly privilegeNote: string | null;
+  /** Real corridor travel estimate from the previous act (null on Act 1). */
+  readonly transferFromPrevLabel: string | null;
+  readonly coverUrl: string | null;
+  readonly coverAlt: string;
+}
+
+/**
+ * Dynamic, corridor-coherent two-act evening choreographed on the fly from real
+ * catalogue venues, verified pricing, sensory decibels, and geodesic distances.
+ */
+export interface VivenIQEveningPlan {
+  readonly title: string;
+  readonly subtitle: string;
+  readonly corridorLabel: string;
+  readonly acousticArcLabel: string;
+  readonly totalPriceLabel: string | null;
+  readonly totalDurationLabel: string;
+  readonly timeSavedLabel: string | null;
+  readonly partyLabel: string;
+  readonly stops: readonly VivenIQEveningStop[];
+}
+
+/** Honest receipt explaining why an expected alternative was screened out for the patron. */
+export interface VivenIQFilteredNote {
+  readonly slug: string;
+  readonly title: string;
+  readonly reason: string;
+}
+
 /** One recommendation, as the chat renders it. Every field is read off the listing. */
 export interface VivenIQPick {
   readonly slug: string;
@@ -71,6 +131,8 @@ export interface VivenIQPick {
   readonly reason: string;
   /** Present when the listing is curated; absent or null otherwise. */
   readonly curation?: VivenIQPickCuration | null;
+  /** Editorial intelligence badges & room-feel summary derived from verified listing metadata. */
+  readonly intelligence?: VivenIQPickIntelligence | null;
 }
 
 /** One act of a curated journey, as the chat renders it. */
@@ -112,4 +174,10 @@ export interface VivenIQReply {
   readonly followUps: readonly string[];
   /** Present when the traveller described an occasion a journey answers. */
   readonly journeys?: readonly VivenIQJourney[];
+  /** Dynamic multi-stop evening stitched live within one corridor and budget. */
+  readonly eveningPlan?: VivenIQEveningPlan | null;
+  /** Verified alternatives screened out by noise, budget, capacity, or corridor constraints. */
+  readonly filteredOut?: readonly VivenIQFilteredNote[];
+  /** Concise proactive question inviting co-planning refinement when useful. */
+  readonly conciergePrompt?: string | null;
 }
