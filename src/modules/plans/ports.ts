@@ -1,5 +1,5 @@
 import type { ItineraryPreferences } from "@/modules/itinerary/types";
-import type { PlanReactionRecord, PlanReactionValue } from "./types";
+import type { PlanReactionRecord, PlanReactionTally, PlanReactionValue } from "./types";
 
 export interface PersistedPlan {
   readonly id: string;
@@ -34,4 +34,8 @@ export interface PlanRepository {
   create(data: CreatePlanData): Promise<PersistedPlan>;
   findByShareCode(shareCode: string): Promise<PersistedPlanWithReactions | null>;
   addReaction(planId: string, data: CreateReactionData): Promise<PlanReactionRecord>;
+  addReactionWithTally(
+    shareCode: string,
+    data: CreateReactionData,
+  ): Promise<{ readonly reaction: PlanReactionRecord; readonly reactionTally: PlanReactionTally }>;
 }

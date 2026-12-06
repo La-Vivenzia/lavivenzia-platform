@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
 import { createPlanRepository } from "@/adapters/persistence/prisma/plan-repositories";
-import { ConflictError, InternalError, NotFoundError, ValidationError } from "@/lib/errors";
+import { ConflictError, NotFoundError, ValidationError } from "@/lib/errors";
 import { ItineraryPreferences } from "@/modules/itinerary/types";
 import { PlanService } from "@/modules/plans/service";
 import { CreatePlanRequest, ReactPlanRequest } from "@/modules/plans/types";
@@ -229,6 +229,38 @@ describe("Evening Plans PostgreSQL 16 Integration, Data Integrity & Concurrency 
     },
   );
 
+  it.runIf(isDbConfigured)(
+    "QA-INT-B06: enforces SQL CHECK constraint on evening_plan_reactions.reaction",
+    async () => {
+      const service = makeService();
+      const created = await service.createPlan(
+        CreatePlanRequest.parse({
+          preferences: { partySize: 2, startTime: "18:00", endTime: "23:00", stops: 2 },
+        }),
+        null,
+      );
+      createdShareCodes.push(created.shareCode);
+
+      await expect(
+        testDb.$executeRaw`
+          INSERT INTO "evening_plan_reactions" ("id", "plan_id", "voter_name", "reaction")
+          VALUES (${randomUUID()}::uuid, ${created.plan.id}::uuid, 'BadActor', 'invalid_vote')
+        `,
+      ).rejects.toThrow();
+
+      const r1 = await service.reactToPlan(
+        created.shareCode,
+        ReactPlanRequest.parse({ voterName: "Alice", reaction: "approved" }),
+      );
+      const r2 = await service.reactToPlan(
+        created.shareCode,
+        ReactPlanRequest.parse({ voterName: "Bob", reaction: "swap_suggested" }),
+      );
+      expect(r1.reaction.reaction).toBe("approved");
+      expect(r2.reaction.reaction).toBe("swap_suggested");
+    },
+  );
+
   // ── C. Reaction integrity ─────────────────────────────────────────────────
 
   it.runIf(isDbConfigured)(
@@ -267,7 +299,7 @@ describe("Evening Plans PostgreSQL 16 Integration, Data Integrity & Concurrency 
   );
 
   it.runIf(isDbConfigured)(
-    "QA-INT-C02: rejects invalid stored reaction values with InternalError without leaking raw value",
+    "QA-INT-C02: rejects invalid reaction values at the PostgreSQL CHECK constraint layer",
     async () => {
       const service = makeService();
       const created = await service.createPlan(
@@ -278,21 +310,17 @@ describe("Evening Plans PostgreSQL 16 Integration, Data Integrity & Concurrency 
       );
       createdShareCodes.push(created.shareCode);
 
-      await testDb.eveningPlanReaction.create({
-        data: {
-          id: randomUUID(),
-          planId: created.plan.id,
-          voterName: "Corrupt",
-          reaction: "corrupted_invalid_value",
-          note: null,
-        },
-      });
-
-      const repo = createPlanRepository(testDb);
-      await expect(repo.findByShareCode(created.shareCode)).rejects.toThrow(InternalError);
-      await expect(repo.findByShareCode(created.shareCode)).rejects.not.toThrow(
-        "corrupted_invalid_value",
-      );
+      await expect(
+        testDb.eveningPlanReaction.create({
+          data: {
+            id: randomUUID(),
+            planId: created.plan.id,
+            voterName: "Corrupt",
+            reaction: "corrupted_invalid_value",
+            note: null,
+          },
+        }),
+      ).rejects.toThrow(/evening_plan_reactions_reaction_check|23514/);
     },
   );
 
@@ -494,14 +522,14 @@ describe("Evening Plans PostgreSQL 16 Integration, Data Integrity & Concurrency 
       );
       createdShareCodes.push(created.shareCode);
 
-      await testDb.eveningPlanReaction.create({
-        data: {
+      await testDb.eveningPlanReaction.createMany({
+        data: Array.from({ length: 100 }, (_, i) => ({
           id: randomUUID(),
           planId: created.plan.id,
-          voterName: "Corrupt",
-          reaction: "corrupt_row",
+          voterName: `Seed-${i}`,
+          reaction: "approved",
           note: null,
-        },
+        })),
       });
 
       const beforeReactions = await testDb.eveningPlanReaction.count({
@@ -512,7 +540,7 @@ describe("Evening Plans PostgreSQL 16 Integration, Data Integrity & Concurrency 
           created.shareCode,
           ReactPlanRequest.parse({ voterName: "RollbackCheck", reaction: "approved" }),
         ),
-      ).rejects.toThrow(InternalError);
+      ).rejects.toThrow(ConflictError);
 
       const afterReactions = await testDb.eveningPlanReaction.count({
         where: { planId: created.plan.id },

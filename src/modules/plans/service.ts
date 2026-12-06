@@ -22,7 +22,6 @@ import {
 } from "@/modules/itinerary/types";
 import type { CreateReactionData, PersistedPlanWithReactions, PlanRepository } from "./ports";
 import {
-  MAX_REACTIONS_PER_PLAN,
   SHARE_CODE_REGEX,
   type CreatePlanRequest,
   type CreatePlanResponse,
@@ -85,6 +84,11 @@ export function recomputePlanItinerary(
 ): ItineraryResult {
   if (stopSlugs.length === 0 || stopSlugs.length > ITINERARY_STOPS.max) {
     throw new ValidationError(`A plan must include between 1 and ${ITINERARY_STOPS.max} stops.`);
+  }
+  if (stopSlugs.length > preferences.stops) {
+    throw new ValidationError(
+      `Selected stops (${stopSlugs.length}) exceed the requested stop count (${preferences.stops}).`,
+    );
   }
   if (new Set(stopSlugs).size !== stopSlugs.length) {
     throw new ValidationError("A plan cannot visit the same experience twice.");
@@ -158,7 +162,10 @@ function toPlanView(
   };
 }
 
-function formatPlanClock(minuteOfDay: number): string {
+export function formatPlanClock(minuteOfDay: number): string {
+  if (!Number.isInteger(minuteOfDay) || minuteOfDay < 0 || minuteOfDay > 1440) {
+    throw new InternalError("Corrupted evening plan clock value.");
+  }
   return minuteOfDay === 1440 ? "24:00" : formatClock(minuteOfDay);
 }
 
@@ -280,36 +287,10 @@ export class PlanService {
       note: input.note ?? null,
     };
 
-    const repoWithLock = this.#repository as PlanRepository & {
-      addReactionWithTally?: (
-        code: string,
-        data: CreateReactionData,
-      ) => Promise<{
-        readonly reaction: PlanReactionRecord;
-        readonly reactionTally: PlanReactionTally;
-      }>;
-    };
-
-    if (typeof repoWithLock.addReactionWithTally === "function") {
-      const { reaction, reactionTally } = await repoWithLock.addReactionWithTally(
-        validCode,
-        payload,
-      );
-      return { shareCode: validCode, reaction, reactionTally };
-    }
-
-    const record = await this.#repository.findByShareCode(validCode);
-    if (!record) {
-      throw new NotFoundError("Evening plan not found.");
-    }
-    if (record.reactions.length >= MAX_REACTIONS_PER_PLAN) {
-      throw new ConflictError(
-        `This evening plan has reached the maximum of ${MAX_REACTIONS_PER_PLAN} reactions.`,
-      );
-    }
-
-    const reaction = await this.#repository.addReaction(record.id, payload);
-    const reactionTally = tallyReactions([...record.reactions, reaction]);
-    return { shareCode: record.shareCode, reaction, reactionTally };
+    const { reaction, reactionTally } = await this.#repository.addReactionWithTally(
+      validCode,
+      payload,
+    );
+    return { shareCode: validCode, reaction, reactionTally };
   }
 }

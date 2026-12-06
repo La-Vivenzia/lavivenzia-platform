@@ -3,7 +3,6 @@ import type { Prisma } from "@/generated/prisma/client";
 import type { PrismaClient } from "@/lib/db";
 import { ConflictError, InternalError, NotFoundError } from "@/lib/errors";
 import type {
-  CreateReactionData,
   PersistedPlan,
   PersistedPlanWithReactions,
   PlanRepository,
@@ -11,7 +10,6 @@ import type {
 import {
   MAX_REACTIONS_PER_PLAN,
   type PlanReactionRecord,
-  type PlanReactionTally,
   type PlanReactionValue,
 } from "@/modules/plans/types";
 
@@ -60,15 +58,8 @@ function toPersistedPlan(row: {
   };
 }
 
-export interface AtomicReactionPlanRepository extends PlanRepository {
-  addReactionWithTally(
-    shareCode: string,
-    data: CreateReactionData,
-  ): Promise<{ readonly reaction: PlanReactionRecord; readonly reactionTally: PlanReactionTally }>;
-}
-
 /** Prisma-backed repository for shareable evening plans and co-planner reactions. */
-export function createPlanRepository(prisma: PrismaClient): AtomicReactionPlanRepository {
+export function createPlanRepository(prisma: PrismaClient): PlanRepository {
   return {
     async create(data) {
       const row = await prisma.eveningPlan.create({

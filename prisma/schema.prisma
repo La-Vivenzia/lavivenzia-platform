@@ -679,6 +679,7 @@ model ExperienceEmbedding {
 
   experience Experience @relation(fields: [experienceId], references: [id], onDelete: Cascade)
 
+  @@index([embedding], map: "experience_embeddings_hnsw_idx")
   @@map("experience_embeddings")
 }
 

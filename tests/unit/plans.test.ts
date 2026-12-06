@@ -11,9 +11,10 @@ import type {
   PersistedPlanWithReactions,
   PlanRepository,
 } from "@/modules/plans/ports";
-import { PlanService, recomputePlanItinerary } from "@/modules/plans/service";
+import { formatPlanClock, PlanService, recomputePlanItinerary } from "@/modules/plans/service";
 import {
   CreatePlanRequest,
+  MAX_REACTIONS_PER_PLAN,
   ReactPlanRequest,
   type PlanReactionRecord,
 } from "@/modules/plans/types";
@@ -66,6 +67,38 @@ function createInMemoryPlanRepo(): PlanRepository {
         }
       }
       return reaction;
+    },
+
+    async addReactionWithTally(shareCode: string, data: CreateReactionData) {
+      const existing = plans.get(shareCode);
+      if (!existing) {
+        throw new NotFoundError("Evening plan not found.");
+      }
+      if (existing.reactions.length >= MAX_REACTIONS_PER_PLAN) {
+        throw new ConflictError(
+          `This evening plan has reached the maximum of ${MAX_REACTIONS_PER_PLAN} reactions.`,
+        );
+      }
+      seq += 1;
+      const reaction: PlanReactionRecord = {
+        id: `reaction-${seq}`,
+        voterName: data.voterName,
+        reaction: data.reaction,
+        note: data.note,
+        createdAt: new Date().toISOString(),
+      };
+      const updatedReactions = [...existing.reactions, reaction];
+      plans.set(shareCode, { ...existing, reactions: updatedReactions });
+      let approved = 0;
+      let swapSuggested = 0;
+      for (const item of updatedReactions) {
+        if (item.reaction === "approved") approved += 1;
+        else swapSuggested += 1;
+      }
+      return {
+        reaction,
+        reactionTally: { approved, swapSuggested, total: approved + swapSuggested },
+      };
     },
   };
 }
@@ -501,6 +534,105 @@ describe("B. Itinerary correctness and PlanService", () => {
         ReactPlanRequest.parse({ voterName: "V-101", reaction: "approved" }),
       ),
     ).rejects.toThrow(ConflictError);
+  });
+
+  it("QA-B11: enforces stop-count consistency for matching, fewer, more, and empty stopSlugs", async () => {
+    const service = new PlanService({ repository: createInMemoryPlanRepo() });
+
+    // Matching stop count -> planned with requestedStops === 2
+    const exactPrefs = ItineraryPreferences.parse({
+      partySize: 2,
+      startTime: "18:00",
+      endTime: "23:00",
+      stops: 2,
+    });
+    const exact = recomputePlanItinerary(exactPrefs, [SLUG_BOWLING, SLUG_BREWERY]);
+    expect(exact.status).toBe("planned");
+    expect(exact.requestedStops).toBe(2);
+    if (exact.status === "planned") {
+      expect(exact.itinerary.stops).toHaveLength(2);
+    }
+
+    // Fewer stops than requested -> partial with requestedStops === 3
+    const fewerPrefs = ItineraryPreferences.parse({
+      partySize: 2,
+      startTime: "18:00",
+      endTime: "23:00",
+      stops: 3,
+    });
+    const fewer = recomputePlanItinerary(fewerPrefs, [SLUG_BOWLING, SLUG_BREWERY]);
+    expect(fewer.status).toBe("partial");
+    expect(fewer.requestedStops).toBe(3);
+    if (fewer.status === "partial") {
+      expect(fewer.itinerary.stops).toHaveLength(2);
+    }
+
+    // More stops than requested -> ValidationError
+    expect(() =>
+      recomputePlanItinerary(exactPrefs, [SLUG_BOWLING, SLUG_BREWERY, SLUG_POTTERY]),
+    ).toThrow(ValidationError);
+    await expect(
+      service.createPlan(
+        CreatePlanRequest.parse({
+          preferences: { partySize: 2, startTime: "18:00", endTime: "23:00", stops: 2 },
+          stopSlugs: [SLUG_BOWLING, SLUG_BREWERY, SLUG_POTTERY],
+        }),
+        null,
+      ),
+    ).rejects.toThrow(ValidationError);
+
+    // Empty stop list -> ValidationError
+    expect(() => recomputePlanItinerary(exactPrefs, [])).toThrow(ValidationError);
+  });
+
+  it("QA-B12: formatPlanClock validates 0..1440 integer range and rejects corrupted clocks", async () => {
+    expect(formatPlanClock(0)).toBe("00:00");
+    expect(formatPlanClock(60)).toBe("01:00");
+    expect(formatPlanClock(720)).toBe("12:00");
+    expect(formatPlanClock(1439)).toBe("23:59");
+    expect(formatPlanClock(1440)).toBe("24:00");
+
+    for (const invalid of [-1, -60, 1441, 2000, 60.5]) {
+      expect(() => formatPlanClock(invalid)).toThrow(InternalError);
+    }
+
+    const corruptRepo: PlanRepository = {
+      ...createInMemoryPlanRepo(),
+      async findByShareCode(shareCode) {
+        return {
+          id: "p-bad-clock",
+          shareCode,
+          userId: null,
+          title: "Corrupt Clock",
+          preferences: { partySize: 2, startTime: -60, endTime: 2000, stops: 2 },
+          stopSlugs: [SLUG_BOWLING, SLUG_BREWERY],
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+          reactions: [],
+        };
+      },
+    };
+    const service = new PlanService({ repository: corruptRepo });
+    await expect(service.getPlan("k9m2x7pq")).rejects.toThrow(InternalError);
+  });
+
+  it("QA-B13: PlanRepository exposes typed addReactionWithTally without runtime casts", async () => {
+    const repo: PlanRepository = createInMemoryPlanRepo();
+    const service = new PlanService({ repository: repo });
+    const created = await service.createPlan(
+      CreatePlanRequest.parse({
+        preferences: { partySize: 2, startTime: "18:00", endTime: "23:00", stops: 2 },
+      }),
+      null,
+    );
+
+    const direct = await repo.addReactionWithTally(created.shareCode, {
+      voterName: "TypedCaller",
+      reaction: "swap_suggested",
+      note: "Try second venue",
+    });
+    expect(direct.reaction.reaction).toBe("swap_suggested");
+    expect(direct.reactionTally).toEqual({ approved: 0, swapSuggested: 1, total: 1 });
   });
 });
 

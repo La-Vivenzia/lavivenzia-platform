@@ -38,3 +38,6 @@ ALTER TABLE "evening_plans" ADD CONSTRAINT "evening_plans_user_id_fkey" FOREIGN 
 
 -- AddForeignKey
 ALTER TABLE "evening_plan_reactions" ADD CONSTRAINT "evening_plan_reactions_plan_id_fkey" FOREIGN KEY ("plan_id") REFERENCES "evening_plans"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddCheckConstraint
+ALTER TABLE "evening_plan_reactions" ADD CONSTRAINT "evening_plan_reactions_reaction_check" CHECK ("reaction" IN ('approved', 'swap_suggested'));
