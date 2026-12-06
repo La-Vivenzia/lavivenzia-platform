@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { PILOT_EXPERIENCES } from "@/data/pune-pilot";
 import { createPlanRepository } from "@/adapters/persistence/prisma/plan-repositories";
 import type { PrismaClient } from "@/lib/db";
-import { InternalError, NotFoundError, ValidationError } from "@/lib/errors";
+import { ConflictError, InternalError, NotFoundError, ValidationError } from "@/lib/errors";
 import { ItineraryPreferences } from "@/modules/itinerary/types";
 import type {
   CreatePlanData,
@@ -211,9 +211,10 @@ describe("B. Itinerary correctness and PlanService", () => {
 
     const created = await service.createPlan(parsed, null);
     expect(created.shareCode).toBeTruthy();
+    expect(created.shareCode.length).toBe(12);
     expect(created.plan.shareCode).toBe(created.shareCode);
     expect(created.plan.title).toBe("Cocktails and games in Amanora");
-    expect(created.plan.userId).toBeNull();
+    expect("userId" in created.plan).toBe(false);
     expect(created.plan.stopSlugs).toHaveLength(2);
     expect(created.plan.itinerary.status).toBe("planned");
     expect(created.plan.reactionTally).toEqual({ approved: 0, swapSuggested: 0, total: 0 });
@@ -227,7 +228,7 @@ describe("B. Itinerary correctness and PlanService", () => {
 
     const created = await service.createPlan(parsed, "user-123");
     expect(created.plan.title).toBe("Evening Plan");
-    expect(created.plan.userId).toBe("user-123");
+    expect("userId" in created.plan).toBe(false);
   });
 
   it("QA-B03: recomputes timings/prices deterministically on POST and GET", async () => {
@@ -360,6 +361,146 @@ describe("B. Itinerary correctness and PlanService", () => {
     const loaded = await service.getPlan(created.shareCode);
     expect(loaded.reactions).toHaveLength(2);
     expect(loaded.reactionTally).toEqual({ approved: 1, swapSuggested: 1, total: 2 });
+  });
+
+  it("QA-B07: endTime '24:00' round-trips through getPlan without midnight wrap", async () => {
+    const service = new PlanService({ repository: createInMemoryPlanRepo() });
+    const created = await service.createPlan(
+      CreatePlanRequest.parse({
+        preferences: { partySize: 2, startTime: "18:00", endTime: "24:00", stops: 2 },
+      }),
+      null,
+    );
+
+    const loaded = await service.getPlan(created.shareCode);
+    expect(loaded.preferences.endTime).toBe(1440);
+    expect(loaded.itinerary.status).toBe("planned");
+  });
+
+  it("QA-B08: rejects stopSlugs present in preferences.exclude, malformed stored prefs, and invalid shareCode", async () => {
+    const prefs = ItineraryPreferences.parse({
+      partySize: 2,
+      startTime: "18:00",
+      endTime: "23:00",
+      stops: 2,
+      exclude: [SLUG_BOWLING],
+    });
+    expect(() => recomputePlanItinerary(prefs, [SLUG_BOWLING, SLUG_BREWERY])).toThrow(
+      ValidationError,
+    );
+
+    const repo = createInMemoryPlanRepo();
+    const findSpy = vi.spyOn(repo, "findByShareCode");
+    const service = new PlanService({ repository: repo });
+    await expect(service.getPlan("../bad")).rejects.toThrow(ValidationError);
+    await expect(
+      service.reactToPlan("ab", ReactPlanRequest.parse({ voterName: "A", reaction: "approved" })),
+    ).rejects.toThrow(ValidationError);
+    expect(findSpy).not.toHaveBeenCalled();
+
+    const corruptRepo: PlanRepository = {
+      ...createInMemoryPlanRepo(),
+      async findByShareCode(shareCode) {
+        return {
+          id: "p-corrupt",
+          shareCode,
+          userId: null,
+          title: "Corrupt",
+          preferences: { partySize: "bad-type" },
+          stopSlugs: [SLUG_BOWLING],
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+          reactions: [],
+        };
+      },
+    };
+    const corruptService = new PlanService({ repository: corruptRepo });
+    await expect(corruptService.getPlan("k9m2x7pq")).rejects.toThrow(InternalError);
+  });
+
+  it("QA-B09: handles catalogue drift gracefully on GET and retries P2002 shareCode collisions", async () => {
+    const repo = createInMemoryPlanRepo();
+    let attempts = 0;
+    const collisionRepo: PlanRepository = {
+      ...repo,
+      async create(data) {
+        attempts += 1;
+        if (attempts === 1) {
+          throw Object.assign(new Error("Unique constraint"), { code: "P2002" });
+        }
+        return repo.create(data);
+      },
+    };
+
+    const codes = ["dupCode12345", "freshCode678"];
+    let idx = 0;
+    const writer = new PlanService({
+      repository: collisionRepo,
+      generateShareCode: () => codes[idx++]!,
+    });
+    const created = await writer.createPlan(
+      CreatePlanRequest.parse({
+        preferences: {
+          partySize: 2,
+          budgetPerPersonRupees: 2500,
+          startTime: "18:00",
+          endTime: "23:00",
+          stops: 2,
+        },
+        stopSlugs: [SLUG_BOWLING, SLUG_BREWERY],
+      }),
+      null,
+    );
+    expect(attempts).toBe(2);
+    expect(created.shareCode).toBe("freshCode678");
+
+    // Simulate catalogue drift where the first stop was removed or priced out
+    const driftedCatalogue = PILOT_EXPERIENCES.filter((item) => item.slug !== SLUG_BOWLING);
+    const driftedReader = new PlanService({
+      repository: collisionRepo,
+      catalogue: driftedCatalogue,
+    });
+    const loaded = await driftedReader.getPlan(created.shareCode);
+    expect(loaded.itinerary.status).toBe("unfulfillable");
+
+    // Exhausting all P2002 retries throws ConflictError
+    const alwaysCollideRepo: PlanRepository = {
+      ...repo,
+      async create() {
+        throw Object.assign(new Error("Unique constraint"), { code: "P2002" });
+      },
+    };
+    const failingWriter = new PlanService({ repository: alwaysCollideRepo });
+    await expect(
+      failingWriter.createPlan(
+        CreatePlanRequest.parse({
+          preferences: { partySize: 2, startTime: "18:00", endTime: "23:00", stops: 2 },
+        }),
+        null,
+      ),
+    ).rejects.toThrow(ConflictError);
+  });
+
+  it("QA-B10: enforces 100-reaction cap in PlanService fallback", async () => {
+    const service = new PlanService({ repository: createInMemoryPlanRepo() });
+    const created = await service.createPlan(
+      CreatePlanRequest.parse({
+        preferences: { partySize: 2, startTime: "18:00", endTime: "23:00", stops: 2 },
+      }),
+      null,
+    );
+    for (let i = 0; i < 100; i += 1) {
+      await service.reactToPlan(
+        created.shareCode,
+        ReactPlanRequest.parse({ voterName: `V-${i}`, reaction: "approved" }),
+      );
+    }
+    await expect(
+      service.reactToPlan(
+        created.shareCode,
+        ReactPlanRequest.parse({ voterName: "V-101", reaction: "approved" }),
+      ),
+    ).rejects.toThrow(ConflictError);
   });
 });
 

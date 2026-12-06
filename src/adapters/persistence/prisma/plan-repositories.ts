@@ -1,17 +1,18 @@
 import { randomUUID } from "node:crypto";
 import type { Prisma } from "@/generated/prisma/client";
 import type { PrismaClient } from "@/lib/db";
-import { InternalError, NotFoundError } from "@/lib/errors";
+import { ConflictError, InternalError, NotFoundError } from "@/lib/errors";
 import type {
   CreateReactionData,
   PersistedPlan,
   PersistedPlanWithReactions,
   PlanRepository,
 } from "@/modules/plans/ports";
-import type {
-  PlanReactionRecord,
-  PlanReactionTally,
-  PlanReactionValue,
+import {
+  MAX_REACTIONS_PER_PLAN,
+  type PlanReactionRecord,
+  type PlanReactionTally,
+  type PlanReactionValue,
 } from "@/modules/plans/types";
 
 function parseReactionValue(value: string): PlanReactionValue {
@@ -118,6 +119,16 @@ export function createPlanRepository(prisma: PrismaClient): AtomicReactionPlanRe
           throw new NotFoundError("Evening plan not found.");
         }
 
+        const existingRows = await tx.eveningPlanReaction.findMany({
+          where: { planId: parent.id },
+          select: { reaction: true },
+        });
+        if (existingRows.length >= MAX_REACTIONS_PER_PLAN) {
+          throw new ConflictError(
+            `This evening plan has reached the maximum of ${MAX_REACTIONS_PER_PLAN} reactions.`,
+          );
+        }
+
         const row = await tx.eveningPlanReaction.create({
           data: {
             id: randomUUID(),
@@ -128,14 +139,9 @@ export function createPlanRepository(prisma: PrismaClient): AtomicReactionPlanRe
           },
         });
 
-        const rows = await tx.eveningPlanReaction.findMany({
-          where: { planId: parent.id },
-          select: { reaction: true },
-        });
-
         let approved = 0;
         let swapSuggested = 0;
-        for (const item of rows) {
+        for (const item of [...existingRows, { reaction: row.reaction }]) {
           const valid = parseReactionValue(item.reaction);
           if (valid === "approved") approved += 1;
           else swapSuggested += 1;

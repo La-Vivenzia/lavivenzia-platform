@@ -8,6 +8,9 @@ import {
 export const PLAN_REACTION_VALUES = ["approved", "swap_suggested"] as const;
 export type PlanReactionValue = (typeof PLAN_REACTION_VALUES)[number];
 
+export const MAX_REACTIONS_PER_PLAN = 100;
+export const SHARE_CODE_REGEX = /^[A-Za-z0-9_-]{6,32}$/;
+
 const stopSlug = z
   .string()
   .trim()
@@ -56,7 +59,6 @@ export interface PlanReactionTally {
 export interface EveningPlanView {
   readonly id: string;
   readonly shareCode: string;
-  readonly userId: string | null;
   readonly title: string;
   readonly preferences: ItineraryPreferences;
   readonly stopSlugs: readonly string[];

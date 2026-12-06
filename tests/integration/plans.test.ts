@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
 import { createPlanRepository } from "@/adapters/persistence/prisma/plan-repositories";
-import { InternalError, NotFoundError, ValidationError } from "@/lib/errors";
+import { ConflictError, InternalError, NotFoundError, ValidationError } from "@/lib/errors";
 import { ItineraryPreferences } from "@/modules/itinerary/types";
 import { PlanService } from "@/modules/plans/service";
 import { CreatePlanRequest, ReactPlanRequest } from "@/modules/plans/types";
@@ -56,14 +56,14 @@ describe("Evening Plans PostgreSQL 16 Integration, Data Integrity & Concurrency 
       );
       createdShareCodes.push(created.shareCode);
 
-      expect(created.plan.userId).toBeNull();
+      expect("userId" in created.plan).toBe(false);
       expect(created.plan.title).toBe("Guest Amanora Evening");
       expect(created.plan.stopSlugs).toHaveLength(2);
 
       const reader = makeService();
       const loaded = await reader.getPlan(created.shareCode);
       expect(loaded.id).toBe(created.plan.id);
-      expect(loaded.userId).toBeNull();
+      expect("userId" in loaded).toBe(false);
       expect(loaded.stopSlugs).toEqual(created.plan.stopSlugs);
       expect(loaded.itinerary).toEqual(created.plan.itinerary);
     },
@@ -91,7 +91,10 @@ describe("Evening Plans PostgreSQL 16 Integration, Data Integrity & Concurrency 
         user.id,
       );
       createdShareCodes.push(created.shareCode);
-      expect(created.plan.userId).toBe(user.id);
+      expect("userId" in created.plan).toBe(false);
+
+      const dbRow = await testDb.eveningPlan.findUnique({ where: { id: created.plan.id } });
+      expect(dbRow?.userId).toBe(user.id);
 
       const reactor = makeService();
       await reactor.reactToPlan(
@@ -127,8 +130,11 @@ describe("Evening Plans PostgreSQL 16 Integration, Data Integrity & Concurrency 
       await testDb.user.delete({ where: { id: user.id } });
       createdEmails.pop();
 
+      const dbRowAfter = await testDb.eveningPlan.findUnique({ where: { id: created.plan.id } });
+      expect(dbRowAfter?.userId).toBeNull();
+
       const loaded = await service.getPlan(created.shareCode);
-      expect(loaded.userId).toBeNull();
+      expect("userId" in loaded).toBe(false);
     },
   );
 
@@ -369,6 +375,52 @@ describe("Evening Plans PostgreSQL 16 Integration, Data Integrity & Concurrency 
       const loaded = await service.getPlan(created.shareCode);
       expect(loaded.reactions).toHaveLength(62);
       expect(loaded.reactionTally).toEqual({ approved: 12, swapSuggested: 50, total: 62 });
+    },
+  );
+
+  it.runIf(isDbConfigured)(
+    "QA-INT-D04: enforces 100-reaction cap atomically under concurrent requests in PostgreSQL",
+    async () => {
+      const service = makeService();
+      const created = await service.createPlan(
+        CreatePlanRequest.parse({
+          preferences: { partySize: 2, startTime: "18:00", endTime: "23:00", stops: 2 },
+        }),
+        null,
+      );
+      createdShareCodes.push(created.shareCode);
+
+      await testDb.eveningPlanReaction.createMany({
+        data: Array.from({ length: 98 }, (_, i) => ({
+          id: randomUUID(),
+          planId: created.plan.id,
+          voterName: `Seed-${i}`,
+          reaction: "approved",
+          note: null,
+        })),
+      });
+
+      const settled = await Promise.allSettled(
+        Array.from({ length: 5 }, (_, i) =>
+          service.reactToPlan(
+            created.shareCode,
+            ReactPlanRequest.parse({ voterName: `Race-${i}`, reaction: "approved" }),
+          ),
+        ),
+      );
+
+      const fulfilled = settled.filter((r) => r.status === "fulfilled");
+      const rejected = settled.filter((r) => r.status === "rejected");
+      expect(fulfilled).toHaveLength(2);
+      expect(rejected).toHaveLength(3);
+      for (const r of rejected) {
+        expect(r.reason).toBeInstanceOf(ConflictError);
+      }
+
+      const persistedCount = await testDb.eveningPlanReaction.count({
+        where: { planId: created.plan.id },
+      });
+      expect(persistedCount).toBe(100);
     },
   );
 
