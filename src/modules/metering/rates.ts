@@ -53,6 +53,8 @@ export const API_RATES: Readonly<Record<ApiOperation, Rate>> = {
   "gemini.flash_input": { currency: "USD", microUsd: 75_000, perUnits: PER_MILLION },
   "gemini.flash_output": { currency: "USD", microUsd: 300_000, perUnits: PER_MILLION },
   "gemini.flash_total": { currency: "USD", microUsd: 300_000, perUnits: PER_MILLION },
+  // gemini-embedding-001 billed per estimated token (~$0.15 / 1M tokens).
+  "gemini.embedding": { currency: "USD", microUsd: 150_000, perUnits: PER_MILLION },
 
   // Anthropic, per token.
   "anthropic.sonnet_input": { currency: "USD", microUsd: 3_000_000, perUnits: PER_MILLION },

@@ -23,13 +23,18 @@ import {
 
 export const MAX_ACTIVE_SESSIONS = 1000;
 
-/** Weight added to a track before re-normalising, per signal. */
+/** Weight added to a track before re-normalising, per signal. Negative damps a rejected track. */
 export const LEARNING_RATES = {
   card_click: 0.15,
   card_dwell: 0.08,
   search_query: 0.1,
   category_filter: 0.1,
+  recommendation_saved: 0.24,
+  recommendation_booked: 0.45,
+  recommendation_rejected: -0.18,
 } as const;
+
+const MIN_TRACK_WEIGHT = 0.04;
 
 /** A dwell shorter than this is a scroll past, not interest. */
 export const DWELL_THRESHOLD_SECONDS = 5;
@@ -120,6 +125,18 @@ export function signalFor(event: TelemetryEvent): { track: CurationTrack; boost:
       return event.track && (event.dwellSeconds ?? 0) > DWELL_THRESHOLD_SECONDS
         ? { track: event.track, boost: LEARNING_RATES.card_dwell }
         : null;
+    case "recommendation_saved":
+      return event.track
+        ? { track: event.track, boost: LEARNING_RATES.recommendation_saved }
+        : null;
+    case "recommendation_booked":
+      return event.track
+        ? { track: event.track, boost: LEARNING_RATES.recommendation_booked }
+        : null;
+    case "recommendation_rejected":
+      return event.track
+        ? { track: event.track, boost: LEARNING_RATES.recommendation_rejected }
+        : null;
     case "search_query":
     case "category_filter": {
       const track = event.track ?? (event.query ? inferTrackFromQuery(event.query) : null);
@@ -133,10 +150,9 @@ export function signalFor(event: TelemetryEvent): { track: CurationTrack; boost:
 /**
  * Apply a batch of events to a weight vector.
  *
- * Each signal adds its learning rate to one track and re-normalises, so a
- * single click moves a uniform 0.2 to ~0.30 and repeated clicks approach 1
- * asymptotically rather than overshooting. Events apply in order: the vector
- * after a batch is the same as after sending them one at a time.
+ * Each positive signal adds its learning rate to one track and re-normalises,
+ * while negative rejection feedback damps down disliked tracks toward a safe
+ * exploration floor so the patron never gets trapped out of new categories.
  */
 export function applyTelemetry(
   weights: Readonly<Record<CurationTrack, number>>,
@@ -146,7 +162,11 @@ export function applyTelemetry(
   for (const event of events) {
     const signal = signalFor(event);
     if (!signal) continue;
-    next = normalizeWeights({ ...next, [signal.track]: next[signal.track] + signal.boost });
+    const updated =
+      signal.boost >= 0
+        ? next[signal.track] + signal.boost
+        : Math.max(MIN_TRACK_WEIGHT, next[signal.track] + signal.boost);
+    next = normalizeWeights({ ...next, [signal.track]: updated });
   }
   return next;
 }

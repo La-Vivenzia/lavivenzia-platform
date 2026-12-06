@@ -1,12 +1,14 @@
 import { z } from "zod";
 
 import { getPrincipal } from "@/lib/auth-context";
-import { getUserProfileService, getVivenIQService } from "@/lib/container";
+import { getTasteGenomeService, getUserProfileService, getVivenIQService } from "@/lib/container";
 import { jsonResponse, parseJsonBody, withRoute } from "@/lib/http";
 import { getLogger } from "@/lib/logger";
 import { enforceIpRateLimit } from "@/lib/rate-limit";
+import type { TasteGenome } from "@/modules/taste-genome/types";
 import type { TravelPreferences } from "@/modules/user-profile/profile";
 import { VIVENIQ_LIMITS } from "@/modules/viveniq/options";
+import { resolvePatron, withGuestCookie } from "../taste-genome/_identity";
 
 export const dynamic = "force-dynamic";
 
@@ -20,14 +22,6 @@ const vivenIQRequestSchema = z.object({
   seen: z.array(z.string().trim().min(1).max(120)).max(VIVENIQ_LIMITS.seen.max).default([]),
 });
 
-/**
- * The signed-in traveller's saved taste profile, or null.
- *
- * Read from the session rather than the request body, so a client cannot
- * claim a profile it does not own. Personalisation is a refinement, never a
- * dependency: an anonymous visitor, an expired session or a database blip all
- * degrade to the same un-personalised reply.
- */
 async function savedPreferences(): Promise<TravelPreferences | null> {
   try {
     const principal = await getPrincipal();
@@ -42,21 +36,49 @@ async function savedPreferences(): Promise<TravelPreferences | null> {
   }
 }
 
+async function resolveLivingGenome(patronId: string): Promise<TasteGenome | null> {
+  try {
+    return await getTasteGenomeService().getGenome(patronId);
+  } catch {
+    return null;
+  }
+}
+
 /**
- * POST /api/v1/viveniq — one conversational turn.
+ * POST /api/v1/viveniq — hybrid semantic & personalized conversational turn.
  *
- * Unauthenticated, like discovery: everything it can return is already
- * published. A session, when present, only personalises the order. Rate
- * limited by client address because each turn fans out to several trigram
- * scans. The reply and every pick are derived from the published catalogue;
- * nothing about price or availability is invented (CLAUDE.md §7).
+ * Reads both the signed-in patron's preferences and the living Taste Genome
+ * (across signed-in and guest sessions via `lv_guest`) so recommendations
+ * adapt continuously while preserving PostgreSQL truth for availability & prices.
  */
 export const POST = withRoute(async (request) => {
   await enforceIpRateLimit("viveniqPerIp");
 
   const input = await parseJsonBody(request, vivenIQRequestSchema);
-  const preferences = await savedPreferences();
-  const result = await getVivenIQService().respond({ ...input, preferences });
+  const identity = await resolvePatron(request);
 
-  return jsonResponse(result);
+  const [preferences, genome] = await Promise.all([
+    savedPreferences(),
+    resolveLivingGenome(identity.patronId),
+  ]);
+
+  const result = await getVivenIQService().respond({
+    ...input,
+    preferences,
+    genome,
+    patronId: identity.patronId,
+  });
+
+  // Fold conversational query signal non-blockingly into Taste Genome telemetry.
+  void getTasteGenomeService()
+    .processTelemetry(identity.patronId, [
+      {
+        type: "search_query",
+        query: input.message.slice(0, 120),
+        timestamp: new Date().toISOString(),
+      },
+    ])
+    .catch(() => undefined);
+
+  return withGuestCookie(jsonResponse(result), identity);
 });

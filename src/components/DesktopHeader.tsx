@@ -84,15 +84,6 @@ export function DesktopHeader({
         </nav>
 
         <div className="flex shrink-0 items-center gap-2">
-          <Link
-            href="/viveniq"
-            className={cn(
-              "hidden xl:inline-flex h-9 items-center justify-center rounded-pill bg-accent px-4 text-[13px] font-medium text-accent-fg",
-              "transition-[background-color,transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-px hover:bg-accent-ink",
-            )}
-          >
-            Curate With VivenIQ
-          </Link>
           <NotificationButton signedIn={signedIn} accountHref={accountHref} />
           {!signedIn ? (
             <Link

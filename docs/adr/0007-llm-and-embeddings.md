@@ -1,7 +1,7 @@
-# ADR-0007: LLM provider selected; embeddings provider BLOCKED
+# ADR-0007: LLM & Embeddings providers selected
 
-- **Status:** Partially accepted — embeddings decision is **open and blocking**
-- **Date:** 2026-08-19
+- **Status:** Accepted — Gemini embeddings approved (`gemini-embedding-001`, 768 dims)
+- **Date:** 2026-12-05 (amended from 2026-08-19)
 
 ## Context
 

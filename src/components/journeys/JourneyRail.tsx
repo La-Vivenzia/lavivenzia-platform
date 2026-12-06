@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { ChevronLeft, ChevronRight, Crown } from "lucide-react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 
 import { FavouriteButton } from "@/components/FavouriteButton";
 import { JOURNEY_SELECT_EVENT } from "@/components/journeys/events";
@@ -134,16 +134,9 @@ function RailButton({
   );
 }
 
-/** "Effingut Brewhouse: Signature Craft…" → "Effingut Brewhouse". */
-const venueName = (title: string): string => title.split(":")[0]!.trim();
-
 function JourneyCard({ journey }: { readonly journey: Journey }) {
-  const acts = journey.chapters.length === 2 ? "Two" : "Three";
-  const route = journey.chapters.map((chapter) => venueName(chapter.experienceTitle)).join(" → ");
   const duration = formatDuration(journey.totalDurationMinutes);
-  const centerpiece =
-    journey.chapters.find((chapter) => chapter.role === "centerpiece") ?? journey.chapters[0];
-  const privilege = centerpiece?.privilege;
+  const price = formatMoneyMinor(journey.totalPriceMinor, journey.currency);
 
   return (
     <li data-journey-id={journey.id} className="rail-item w-[290px] xs:w-[330px] sm:w-[350px]">
@@ -158,42 +151,23 @@ function JourneyCard({ journey }: { readonly journey: Journey }) {
           />
           {/* Fixed translucent treatment over photography, as FavouriteButton. */}
           <span className="absolute top-3 left-3 z-10 rounded-pill bg-black/35 px-3 py-1 text-[11px] font-medium tracking-wide text-white ring-1 ring-white/25 backdrop-blur-[6px] ring-inset">
-            Signature Arc · {acts} chapters
+            {journey.chapters.length} acts · {journey.mood}
           </span>
           <FavouriteButton label={journey.title} size="sm" className="absolute top-3 right-3" />
         </div>
 
-        <div className="mt-3.5 px-0.5">
-          <div className="flex items-baseline justify-between gap-3">
-            <h3 className="min-w-0 truncate font-display text-[16px] leading-snug font-medium text-heading sm:text-[17px]">
-              <Link
-                href={`/journeys/${journey.id}`}
-                className="outline-none after:absolute after:inset-0 after:z-0 after:rounded-card focus-visible:after:outline-2 focus-visible:after:outline-offset-4 focus-visible:after:outline-primary"
-              >
-                {journey.title}
-              </Link>
-            </h3>
-            <span className="shrink-0 text-[12px] text-fg-muted">{journey.mood}</span>
-          </div>
-          <p className="mt-1 truncate text-[13px] font-light text-fg-muted">{route}</p>
-          <p className="mt-1.5 text-[13px] text-fg tabular-nums">
-            <span className="font-medium">
-              {formatMoneyMinor(journey.totalPriceMinor, journey.currency)}
-            </span>
-            <span className="text-fg-muted"> / guest{duration ? ` · ${duration}` : ""}</span>
+        <div className="mt-3 px-0.5">
+          <h3 className="truncate font-display text-[16px] leading-snug font-medium text-heading sm:text-[17px]">
+            <Link
+              href={`/journeys/${journey.id}`}
+              className="outline-none after:absolute after:inset-0 after:z-0 after:rounded-card focus-visible:after:outline-2 focus-visible:after:outline-offset-4 focus-visible:after:outline-primary"
+            >
+              {journey.title}
+            </Link>
+          </h3>
+          <p className="mt-0.5 truncate text-[13px] font-light text-fg-muted tabular-nums">
+            {price} / guest{duration ? ` · ${duration}` : ""}
           </p>
-          {privilege ? (
-            <p className="mt-2 flex items-center gap-1.5 text-[12px] text-fg-muted">
-              <Crown
-                className="h-[13px] w-[13px] shrink-0 text-accent"
-                strokeWidth={1.6}
-                aria-hidden="true"
-              />
-              <span className="truncate">
-                {privilege.confirmed ? "Includes" : "Privilege on request:"} {privilege.title}
-              </span>
-            </p>
-          ) : null}
         </div>
       </article>
     </li>

@@ -135,3 +135,9 @@ export function formatGuestRange(minGuests: number, maxGuests: number | null): s
   // En dash, not a hyphen: it is a range, and the typography matters here.
   return `${minGuests}–${maxGuests} guests`;
 }
+
+/** Extract the short venue name ("Effingut Brewhouse: Craft..." -> "Effingut Brewhouse"). */
+export function shortVenueTitle(title: string): string {
+  const head = title.split(":")[0];
+  return (head ?? title).trim();
+}

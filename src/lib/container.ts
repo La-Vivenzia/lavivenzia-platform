@@ -24,6 +24,12 @@ import { sendCuratedItinerary } from "@/modules/journeys/curated-itinerary-email
 import { getLogger } from "@/lib/logger";
 import { AnthropicLlmAdapter } from "@/adapters/llm/anthropic";
 import { GeminiLlmAdapter, resolveGeminiApiKey } from "@/adapters/llm/gemini";
+import { createEmbeddingsAdapter } from "@/adapters/embeddings";
+import {
+  createAiRepository,
+  type AiRepository,
+} from "@/adapters/persistence/prisma/ai-repositories";
+import { InMemorySemanticIndex } from "@/modules/ai-engine/semantic-index";
 import { RazorpayAdapter } from "@/adapters/payments/razorpay";
 import type { EmailPort, SendEmailResult } from "@/ports/email";
 import type { StoragePort } from "@/ports/storage";
@@ -278,23 +284,58 @@ export function getCopilotService(): CopilotService {
   return copilotService;
 }
 
+let aiRepository: AiRepository | undefined;
+let semanticIndex: InMemorySemanticIndex | undefined;
+
+/** Repository backing pgvector embeddings, outcome telemetry, and calibrated weights. */
+export function getAiRepository(): AiRepository {
+  aiRepository ??= createAiRepository(prisma);
+  return aiRepository;
+}
+
+/** Shared in-memory/pgvector semantic experience store backed by Gemini embeddings. */
+export function getSemanticIndex(): InMemorySemanticIndex {
+  semanticIndex ??= new InMemorySemanticIndex(createEmbeddingsAdapter(env));
+  return semanticIndex;
+}
+
 let vivenIQService: VivenIQService | undefined;
 
 /**
- * VivenIQ conversational search. Deterministic: it reads discovery and writes
- * its reply from what discovery returned, so it needs no model to be correct.
- * With a Gemini key configured the model may rephrase that reply; any failure
- * or late answer falls back to the deterministic one.
+ * VivenIQ conversational search with hybrid pgvector retrieval, structured
+ * intent parsing, living Taste Genome personalisation, and outcome logging.
  */
 export function getVivenIQService(): VivenIQService {
   if (!vivenIQService) {
     const geminiKey = resolveGeminiApiKey(env);
+    const gemini = geminiKey ? new GeminiLlmAdapter({ apiKey: geminiKey }) : undefined;
+    const intentLlm = env.ANTHROPIC_API_KEY ? new AnthropicLlmAdapter() : gemini;
+
     vivenIQService = new VivenIQService({
       discovery: getDiscoveryService(),
       journeys: listCuratedJourneys,
-      llm: geminiKey ? new GeminiLlmAdapter({ apiKey: geminiKey }) : undefined,
+      llm: gemini,
+      intentLlm,
+      semantic: getSemanticIndex(),
+      precomputedVectors: () => getAiRepository().loadPrecomputedEmbeddings(),
+      rankingWeights: () => getAiRepository().loadActiveRankingWeights(),
       onLlmFailure: (reason) =>
         getLogger().warn({ reason }, "viveniq model reply failed; using deterministic reply"),
+      onServed: (event) =>
+        getAiRepository().logRecommendationEvent({
+          surface: "viveniq",
+          patronId: event.patronId,
+          queryText: event.queryText,
+          intentJson: {
+            mood: event.intent.mood,
+            partySize: event.intent.partySize,
+            maxPriceMinor: event.intent.maxPriceMinor,
+            avoidConcepts: event.intent.avoidConcepts,
+          },
+          candidateSlugs: event.candidateSlugs,
+          chosenSlugs: event.chosenSlugs,
+          outcome: "shown",
+        }),
     });
   }
 

@@ -1,77 +1,147 @@
 import type { Logger } from "pino";
+import { z } from "zod";
+import { getAiRepository } from "@/lib/container";
+import { createEmbeddingsAdapter } from "@/adapters/embeddings";
+import { buildExperienceDocument, hashDocument } from "@/modules/ai-engine/semantic-index";
+import { env } from "@/lib/env";
 
 /**
  * Job registry.
  *
  * Background work runs on a PostgreSQL-backed queue (pg-boss), not Redis —
- * ADR-0001. The decisive property is that a job can be enqueued in the *same
- * transaction* as the business write that causes it, which removes the
- * dual-write failure mode: a rolled-back booking cannot leave a queued voucher
- * email, and a committed booking cannot lose one.
- *
- * No business jobs exist yet. This file defines the contract they must satisfy.
+ * ADR-0001. Every job handler is idempotent and safely retryable.
  */
 
-/**
- * Every job name in the system. Declaring them centrally keeps queue names from
- * being string literals scattered across modules, and makes the worker's
- * subscription list exhaustive at compile time.
- */
-export const JOB_NAMES = {} as const satisfies Record<string, string>;
+export const JOB_NAMES = {
+  AI_SYNC_EMBEDDINGS: "ai.sync-embeddings",
+  AI_CALIBRATE_WEIGHTS: "ai.calibrate-weights",
+} as const;
 
 export type JobName = (typeof JOB_NAMES)[keyof typeof JOB_NAMES];
 
 export interface JobContext {
   readonly logger: Logger;
-  /** Propagated from the request that enqueued the job, for end-to-end tracing. */
   readonly correlationId: string;
-  /** Delivery attempt, 1-based. Handlers may use it to vary behaviour on retry. */
   readonly attempt: number;
 }
 
-/**
- * A job handler.
- *
- * Handlers MUST be idempotent: the queue guarantees at-least-once delivery, so
- * every handler will eventually run twice for the same payload. Idempotency is
- * the handler's responsibility, keyed on a business identifier — never on the
- * delivery count.
- */
 export type JobHandler<TPayload> = (payload: TPayload, context: JobContext) => Promise<void>;
 
 export interface JobDefinition<TPayload> {
   readonly name: string;
-  /** Runtime validation of the payload; queued data is untrusted input. */
   readonly parse: (raw: unknown) => TPayload;
   readonly handler: JobHandler<TPayload>;
   readonly options?: JobOptions;
 }
 
 export interface JobOptions {
-  /** Attempts before the job is dead-lettered. */
   readonly retryLimit?: number;
-  /** Base backoff in seconds; pg-boss applies exponential growth. */
   readonly retryDelaySeconds?: number;
-  /** Handler wall-clock budget. Exceeding it fails the attempt. */
   readonly expireInSeconds?: number;
 }
 
-/**
- * Defaults applied to every job unless it overrides them. Bounded retries plus
- * a dead-letter destination is the requirement from DEVELOPMENT_WORKFLOW.md:
- * background work must not fail silently.
- */
 export const DEFAULT_JOB_OPTIONS: Required<JobOptions> = {
   retryLimit: 5,
   retryDelaySeconds: 30,
   expireInSeconds: 120,
 };
 
-/**
- * Registered job definitions, in the order the worker subscribes to them.
- *
- * Intentionally empty: business jobs (voucher email, invoice generation,
- * webhook processing, embedding generation, reconciliation sweeps) arrive with
- * the phases that own them.
- */
-export const JOB_DEFINITIONS: readonly JobDefinition<unknown>[] = [];
+const emptyPayloadSchema = z.object({}).passthrough();
+
+const syncEmbeddingsJob: JobDefinition<Record<string, unknown>> = {
+  name: JOB_NAMES.AI_SYNC_EMBEDDINGS,
+  parse: (raw) => emptyPayloadSchema.parse(raw ?? {}),
+  handler: async (_payload, context) => {
+    const adapter = createEmbeddingsAdapter(env);
+    if (!adapter) {
+      context.logger.info("skipping embedding sync: no embeddings key configured");
+      return;
+    }
+
+    const repo = getAiRepository();
+    const published = await repo.listUnembeddedPublished();
+    const pending = published
+      .map((row) => {
+        const text = buildExperienceDocument(
+          {
+            id: row.id,
+            slug: row.slug,
+            title: row.title,
+            summary: row.summary,
+            city: row.city,
+            region: row.region,
+            country: "IN",
+            categoryKey: null,
+            categoryName: row.categoryName,
+            durationMinutes: null,
+            minGuests: 1,
+            maxGuests: null,
+            basePriceMinor: null,
+            currency: "INR",
+            pricingUnit: "PER_PERSON",
+            coverUrl: null,
+            coverAlt: null,
+            hostName: "",
+            publishedAt: null,
+            distanceMetres: null,
+          },
+          {
+            description: row.description,
+            inclusions: [...row.inclusions],
+            guestNotes: null,
+          },
+        );
+        const contentHash = hashDocument(text);
+        return { row, text, contentHash };
+      })
+      .filter((item) => item.row.existingHash !== item.contentHash);
+
+    if (pending.length === 0) {
+      context.logger.info("all published experience embeddings are already up to date");
+      return;
+    }
+
+    const vectors = await adapter.embed(
+      pending.map((item) => item.text),
+      { taskType: "RETRIEVAL_DOCUMENT" },
+    );
+
+    for (let i = 0; i < pending.length; i++) {
+      const item = pending[i]!;
+      const vector = vectors[i];
+      if (!vector) continue;
+      await repo.upsertExperienceEmbedding({
+        experienceId: item.row.id,
+        model: vector.model,
+        contentHash: item.contentHash,
+        values: vector.values,
+      });
+    }
+
+    context.logger.info({ synced: pending.length }, "synced pgvector experience embeddings");
+  },
+  options: { expireInSeconds: 300 },
+};
+
+const calibrateWeightsJob: JobDefinition<Record<string, unknown>> = {
+  name: JOB_NAMES.AI_CALIBRATE_WEIGHTS,
+  parse: (raw) => emptyPayloadSchema.parse(raw ?? {}),
+  handler: async (_payload, context) => {
+    const repo = getAiRepository();
+    const result = await repo.runWeightCalibrationSweep();
+    context.logger.info(
+      {
+        sampleCount: result.sampleCount,
+        ndcgEstimate: result.ndcgEstimate,
+        weights: result.weights,
+      },
+      "calibrated AI hybrid ranking weights",
+    );
+  },
+  options: { expireInSeconds: 180 },
+};
+
+export const JOB_DEFINITIONS: readonly JobDefinition<unknown>[] = [
+  syncEmbeddingsJob as JobDefinition<unknown>,
+  calibrateWeightsJob as JobDefinition<unknown>,
+];

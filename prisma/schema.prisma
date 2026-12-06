@@ -41,14 +41,14 @@ model User {
 
   /// Self-service profile (FR-04). Every field optional: an account is usable
   /// the moment the email is verified, and nothing here gates a booking.
-  fullName  String? @map("full_name")
-  phone     String? @map("phone")
-  avatarUrl String? @map("avatar_url")
-  bio       String? @map("bio")
+  fullName    String? @map("full_name")
+  phone       String? @map("phone")
+  avatarUrl   String? @map("avatar_url")
+  bio         String? @map("bio")
   /// Traveller taste — dietary needs, preferred vibes, home micro-clusters.
   /// JSON because it is a bag of tags the traveller curates, not relational
   /// business data; its shape is enforced by src/modules/user-profile.
-  preferences Json? @default("{}") @map("preferences")
+  preferences Json?   @default("{}") @map("preferences")
 
   createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
@@ -441,12 +441,13 @@ model Experience {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  host     Host              @relation(fields: [hostId], references: [id], onDelete: Cascade)
-  category Category?         @relation(fields: [categoryId], references: [id], onDelete: SetNull)
-  media    ExperienceMedia[]
-  slots    ExperienceSlot[]
+  host      Host                 @relation(fields: [hostId], references: [id], onDelete: Cascade)
+  category  Category?            @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  media     ExperienceMedia[]
+  slots     ExperienceSlot[]
+  embedding ExperienceEmbedding?
   /// See the note on Host.reviewer.
-  reviewer User?             @relation("ExperienceReviewer", fields: [reviewedBy], references: [id], onDelete: SetNull)
+  reviewer  User?                @relation("ExperienceReviewer", fields: [reviewedBy], references: [id], onDelete: SetNull)
 
   /// The host dashboard lists a host's own experiences newest-first, and
   /// operations lists everything awaiting review. Both are covered here.
@@ -631,14 +632,14 @@ model Notification {
 
 /// A shareable, server-recomputed evening itinerary persisted for co-planning.
 model EveningPlan {
-  id         String   @id @default(uuid()) @db.Uuid
-  shareCode  String   @unique @map("share_code")
-  userId     String?  @map("user_id") @db.Uuid
-  title      String
+  id          String   @id @default(uuid()) @db.Uuid
+  shareCode   String   @unique @map("share_code")
+  userId      String?  @map("user_id") @db.Uuid
+  title       String
   preferences Json
-  stopSlugs  String[] @map("stop_slugs")
-  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  stopSlugs   String[] @map("stop_slugs")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   user      User?                 @relation(fields: [userId], references: [id], onDelete: SetNull)
   reactions EveningPlanReaction[]
@@ -660,4 +661,53 @@ model EveningPlanReaction {
 
   @@index([planId])
   @@map("evening_plan_reactions")
+}
+
+// ---------------------------------------------------------------------------
+// AI Vector Embeddings & Closed-Loop Learning Telemetry (ADR-0007)
+// ---------------------------------------------------------------------------
+
+/// Precomputed 768-dimensional semantic embedding (`gemini-embedding-001`) and
+/// inferred sensory tags for a published experience, indexed with pgvector HNSW.
+model ExperienceEmbedding {
+  experienceId String                     @id @map("experience_id") @db.Uuid
+  model        String
+  contentHash  String                     @map("content_hash")
+  embedding    Unsupported("vector(768)")
+  sensoryTags  Json?                      @map("sensory_tags")
+  updatedAt    DateTime                   @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  experience Experience @relation(fields: [experienceId], references: [id], onDelete: Cascade)
+
+  @@map("experience_embeddings")
+}
+
+/// Logged recommendation outcomes across VivenIQ, Copilot, Concierge, and Itinerary
+/// used by offline evaluations and nightly Bayesian/pairwise weight calibration.
+model AiRecommendationEvent {
+  id             String   @id @default(uuid()) @db.Uuid
+  surface        String
+  patronId       String   @map("patron_id")
+  queryText      String   @map("query_text")
+  intentJson     Json?    @map("intent_json")
+  candidateSlugs String[] @default([]) @map("candidate_slugs")
+  chosenSlugs    String[] @default([]) @map("chosen_slugs")
+  outcome        String
+  actedSlug      String?  @map("acted_slug")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([surface, outcome, createdAt])
+  @@index([patronId, createdAt])
+  @@map("ai_recommendation_events")
+}
+
+/// Persisted ranking signal weights calibrated from logged patron outcomes.
+model AiRankingProfile {
+  id           String   @id
+  weights      Json
+  sampleCount  Int      @default(0) @map("sample_count")
+  ndcgEstimate Float?   @map("ndcg_estimate")
+  calibratedAt DateTime @default(now()) @map("calibrated_at") @db.Timestamptz(3)
+
+  @@map("ai_ranking_profiles")
 }

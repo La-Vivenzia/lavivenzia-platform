@@ -4,6 +4,7 @@ import Link from "next/link";
 import { FavouriteButton } from "@/components/FavouriteButton";
 import type { Experience } from "@/data/content";
 import { cn } from "@/lib/cn";
+import { shortVenueTitle } from "@/lib/format";
 
 /**
  * Editorial experience card — modern, spacious, photography-led.
@@ -21,16 +22,14 @@ export function ExperienceCard({
   showDescription?: boolean;
   href?: string;
 }) {
-  const { title, place, duration, image, alt, focus } = experience;
+  const { title, place, duration, image, alt, focus, priceLabel } = experience;
 
-  const hasColon = title.includes(":");
-  const venue = hasColon ? title.split(":")[0]!.trim() : title;
-  const subtitle = hasColon
-    ? title
-        .split(":")[1]!
-        .trim()
-        .replace(/\s*\([^)]*\)\s*$/, "")
-    : "";
+  const venue = shortVenueTitle(title);
+  const metaLine = priceLabel
+    ? `${priceLabel} · ${place}`
+    : duration
+      ? `${place} · ${duration}`
+      : place;
 
   return (
     <article
@@ -57,9 +56,9 @@ export function ExperienceCard({
         <FavouriteButton label={title} size="sm" className="absolute top-3 right-3 z-10" />
       </div>
 
-      {/* 2. Spacious, Clean Typography Below Image */}
+      {/* 2. Calm 2-Line Typography Below Image */}
       <div className="mt-3 px-0.5">
-        <h3 className="truncate font-display text-[17px] font-medium text-heading sm:text-[18px]">
+        <h3 className="truncate font-display text-[16px] leading-snug font-medium text-heading sm:text-[17px]">
           <Link
             href={href}
             className="outline-none after:absolute after:inset-0 after:z-0 after:rounded-card focus-visible:after:outline-2 focus-visible:after:outline-primary"
@@ -67,11 +66,8 @@ export function ExperienceCard({
             {venue}
           </Link>
         </h3>
-        {subtitle ? (
-          <p className="mt-0.5 truncate text-[13px] font-light text-fg-muted">{subtitle}</p>
-        ) : null}
-        <p className="mt-1 flex items-center gap-1.5 text-[12px] font-light text-fg-subtle">
-          <span>{place}</span>
+        <p className="mt-0.5 truncate text-[13px] font-light text-fg-muted tabular-nums">
+          {metaLine}
         </p>
       </div>
     </article>

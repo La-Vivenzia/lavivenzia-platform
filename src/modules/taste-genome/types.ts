@@ -124,6 +124,9 @@ export const TELEMETRY_EVENT_TYPES = [
   "card_click",
   "search_query",
   "category_filter",
+  "recommendation_saved",
+  "recommendation_booked",
+  "recommendation_rejected",
 ] as const;
 
 export type TelemetryEventType = (typeof TELEMETRY_EVENT_TYPES)[number];

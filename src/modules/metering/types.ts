@@ -34,6 +34,7 @@ export const OPERATION_PROVIDER = {
   "gemini.flash_input": "GOOGLE_GEMINI",
   "gemini.flash_output": "GOOGLE_GEMINI",
   "gemini.flash_total": "GOOGLE_GEMINI",
+  "gemini.embedding": "GOOGLE_GEMINI",
 
   "anthropic.sonnet_input": "ANTHROPIC",
   "anthropic.sonnet_output": "ANTHROPIC",

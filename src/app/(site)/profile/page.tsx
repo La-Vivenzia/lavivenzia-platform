@@ -1,15 +1,15 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
-import { PageBody, PageHeader } from "@/components/PageHeader";
+import { PageBody } from "@/components/PageHeader";
 import { ProfileView } from "@/components/profile/ProfileView";
 import { getPrincipal } from "@/lib/auth-context";
 import { getUserProfileService } from "@/lib/container";
 
 export const metadata: Metadata = {
-  title: "Patron Profile & Settings | La Vivenzia",
+  title: "My Profile & Preferences | La Vivenzia",
   description:
-    "Manage your personal identity, bespoke culinary and aesthetic preferences, security credentials, and active devices.",
+    "Manage your profile intro, contact details, dining and Pune neighborhood preferences, saved curations, and active devices.",
 };
 
 /**
@@ -31,16 +31,8 @@ export default async function ProfilePage() {
   ]);
 
   return (
-    <PageBody>
-      <div className="flex flex-col gap-10">
-        <PageHeader
-          eyebrow="Account & Preferences"
-          title="Patron Profile"
-          description="Manage your personal identity, bespoke culinary and aesthetic preferences, credentials, and active devices."
-        />
-
-        <ProfileView initialProfile={profile} initialSessions={sessions} />
-      </div>
+    <PageBody className="pt-8 pb-16 sm:pt-12 sm:pb-24">
+      <ProfileView initialProfile={profile} initialSessions={sessions} />
     </PageBody>
   );
 }

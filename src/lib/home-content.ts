@@ -1,6 +1,6 @@
 import type { Destination as CardDestination, Experience as CardExperience } from "@/data/content";
 import type { CategorySummary, Destination, ExperienceSummary } from "@/modules/discovery/ports";
-import { formatDuration, formatGuestRange } from "@/lib/format";
+import { formatDuration, formatGuestRange, formatMoneyMinor } from "@/lib/format";
 
 /**
  * Adapters from the domain to the approved home-screen components.
@@ -44,10 +44,21 @@ export interface LinkedExperience extends CardExperience {
  * city and region, falling back to the country. The badge is the category the
  * host chose. Nothing is invented.
  */
+function formatExperiencePrice(
+  experience: Pick<ExperienceSummary, "basePriceMinor" | "currency" | "pricingUnit">,
+): string | undefined {
+  if (experience.basePriceMinor === null || experience.basePriceMinor <= 0) return undefined;
+  const formatted = formatMoneyMinor(experience.basePriceMinor, experience.currency);
+  if (!formatted) return undefined;
+  return experience.pricingUnit === "PER_GROUP" ? `${formatted} / group` : `${formatted} / guest`;
+}
+
 export function toDestinationCard(experience: ExperienceSummary): LinkedDestination | null {
   // No photograph means no card. The approved design is photography-led, and a
   // grey rectangle in a rail of images reads as a broken asset.
   if (!experience.coverUrl) return null;
+
+  const priceLabel = formatExperiencePrice(experience);
 
   return {
     id: experience.id,
@@ -59,6 +70,7 @@ export function toDestinationCard(experience: ExperienceSummary): LinkedDestinat
     // screen reader skips the image instead of hearing a filename.
     alt: experience.coverAlt ?? "",
     href: `/experiences/${experience.slug}`,
+    ...(priceLabel ? { priceLabel } : {}),
   };
 }
 
@@ -67,6 +79,7 @@ export function toExperienceCard(experience: ExperienceSummary): LinkedExperienc
   if (!experience.coverUrl) return null;
 
   const place = [experience.city, experience.region].filter(Boolean).join(", ");
+  const priceLabel = formatExperiencePrice(experience);
 
   return {
     id: experience.id,
@@ -81,6 +94,7 @@ export function toExperienceCard(experience: ExperienceSummary): LinkedExperienc
     alt: experience.coverAlt ?? "",
     description: experience.summary ?? "",
     href: `/experiences/${experience.slug}`,
+    ...(priceLabel ? { priceLabel } : {}),
   };
 }
 

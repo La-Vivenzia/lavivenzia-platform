@@ -1,31 +1,46 @@
 import { z } from "zod";
 
 import { formatDuration, formatGuestRange, formatMoneyMinor } from "@/lib/format";
-import { parseFilters } from "@/modules/discovery/service";
+import { parseFilters, type DiscoveryService } from "@/modules/discovery/service";
 import { CURATION_TRACK_LABELS, timeSavedLabel } from "@/modules/discovery/curation";
 import type { CategorySummary, ExperienceSummary } from "@/modules/discovery/ports";
-import type { DiscoveryService } from "@/modules/discovery/service";
 import type { Journey } from "@/modules/journeys/data";
+import type { TasteGenome } from "@/modules/taste-genome/types";
+import type { TravelPreferences } from "@/modules/user-profile/profile";
 import {
-  composeJourneyLead,
-  detectOccasion,
-  selectJourneys,
-  toVivenIQJourney,
-} from "@/modules/viveniq/journeys";
+  detectAskedTime,
+  extractPositiveTerms,
+  normalizeIntentText,
+  parseIntentFast,
+  parsePartyCount,
+  refineIntentWithLlm,
+  type ParsedIntent,
+} from "@/modules/ai-engine/intent-parser";
+import { rankHybridWithAudit, type RankingWeights } from "@/modules/ai-engine/hybrid-ranker";
+import {
+  buildConciergePrompt,
+  buildPickIntelligence,
+  collectFilteredNotes,
+  composeBespokeEvening,
+} from "@/modules/ai-engine/evening-composer";
+import {
+  buildExperienceDocument,
+  computeConceptOverlap,
+  type SemanticExperienceStore,
+} from "@/modules/ai-engine/semantic-index";
+import { composeJourneyLead, selectJourneys, toVivenIQJourney } from "@/modules/viveniq/journeys";
 import {
   VIVENIQ_LIMITS,
+  type VivenIQEveningPlan,
+  type VivenIQFilteredNote,
   type VivenIQJourney,
   type VivenIQPick,
   type VivenIQPickCuration,
+  type VivenIQPickIntelligence,
   type VivenIQReply,
 } from "@/modules/viveniq/options";
-import {
-  detectMood,
-  selectTrackPicks,
-  tasteAffinity,
-  type MoodIntent,
-} from "@/modules/viveniq/tracks";
-import { VIBE_OPTIONS, type TravelPreferences } from "@/modules/user-profile/profile";
+import { MOOD_INTENTS, selectTrackPicks } from "@/modules/viveniq/tracks";
+import { VIBE_OPTIONS } from "@/modules/user-profile/profile";
 import type { LlmPort } from "@/ports/llm";
 
 export {
@@ -39,217 +54,37 @@ export {
 } from "@/modules/viveniq/options";
 
 /**
- * VivenIQ — conversational search over the published catalogue.
+ * VivenIQ — conversational hybrid retrieval & ranking over the published catalogue.
  *
- * A traveller describes a moment in their own words; this module turns the
- * words into discovery queries, ranks what comes back, and writes the reply.
- *
- * **Deterministic, and nothing on a pick is invented (CLAUDE.md §7).** Every
- * title, place, duration and price is read off an `ExperienceSummary` the
- * discovery port returned — published listings only, by construction. The
- * reply is composed from those facts and from what the traveller said. It
- * never states availability: a question about a time or a table is answered by
- * pointing at the experience page, where slots are read from PostgreSQL.
- *
- * What this module owns is interpretation and ranking, which CLAUDE.md §7 says
- * AI may do. When a model is configured it may *rephrase* the reply around
- * the picks already chosen — it never chooses them, and it is shown nothing
- * but their verified facts. Output that fails validation, states a number or
- * currency, or arrives late is dropped for the deterministic reply.
+ * Pipeline:
+ *   1. Sovereign domain & identity checks
+ *   2. Tier-1 Hinglish/English negation, budget, cluster & party extraction
+ *   3. Optional Tier-2 LLM structured semantic query extraction (`intentLlm`)
+ *   4. Discovery retrieval + optional pgvector/Gemini semantic similarity scoring
+ *   5. Hard constraint & negation pruning -> Contrasting Track selection / Hybrid Fusion Ranker
+ *   6. Grounded editorial phrasing (`llm`), verified strictly against real DB facts
  */
 
-/* ---------------------------------------------------------- interpretation */
+export const extractTerms = extractPositiveTerms;
+export const parsePartySize = parsePartyCount;
+export const mentionsTime = detectAskedTime;
 
-/**
- * Words that carry no catalogue meaning. Searching for "around" or "intimate"
- * runs a trigram scan that can only add noise to the ranking.
- */
-const STOPWORDS = new Set([
-  "the",
-  "and",
-  "for",
-  "with",
-  "some",
-  "something",
-  "somewhere",
-  "want",
-  "need",
-  "like",
-  "would",
-  "could",
-  "can",
-  "you",
-  "your",
-  "our",
-  "are",
-  "any",
-  "near",
-  "nearby",
-  "here",
-  "there",
-  "this",
-  "that",
-  "who",
-  "whom",
-  "which",
-  "tell",
-  "me",
-  "kya",
-  "kaun",
-  "tum",
-  "aap",
-  "hai",
-  "batao",
-  // Hinglish filler: "mujhe beer pini hai" is a request for beer, not for
-  // listings that fuzzy-match "mujhe" or "pini".
-  "mujhe",
-  "humein",
-  "hume",
-  "chahiye",
-  "karna",
-  "krna",
-  "kuch",
-  "koi",
-  "yaar",
-  "hain",
-  "kahan",
-  "kidhar",
-  "wala",
-  "wali",
-  "pini",
-  "peeni",
-  "peena",
-  "pina",
-  "jana",
-  "jaana",
-  "chalo",
-  "what",
-  "where",
-  "when",
-  "how",
-  "from",
-  "into",
-  "about",
-  "around",
-  "good",
-  "nice",
-  "best",
-  "place",
-  "spot",
-  "now",
-  "today",
-  "tonight",
-  "tomorrow",
-  "evening",
-  "morning",
-  "afternoon",
-  // Days are when, not what. As keywords they only fuzz-match unrelated
-  // titles ("sunday" scores against "sunset").
-  "monday",
-  "tuesday",
-  "wednesday",
-  "thursday",
-  "friday",
-  "saturday",
-  "sunday",
-  "weekend",
-  "people",
-  "person",
-  "guests",
-  "table",
-  "please",
-  "show",
-  "find",
-  "give",
-  "get",
-  "more",
-  "less",
-  "other",
-  "else",
-  "different",
-  "alternative",
-  "alternatives",
-  "instead",
-  "intimate",
-  "thrilling",
-  "minute",
-  "minutes",
-  "hour",
-  "hours",
-  "one",
-  "two",
-  "three",
-  "four",
-  "five",
-  "six",
-]);
+const SEMANTIC_RELEVANCE_THRESHOLD = 0.22;
 
-/** Words asking for new options rather than describing a new moment. */
-const MORE_WORDS = /\b(more|else|different|other|another|alternatives?|instead)\b/;
-
-const NUMBER_WORDS: Readonly<Record<string, number>> = {
-  one: 1,
-  two: 2,
-  three: 3,
-  four: 4,
-  five: 5,
-  six: 6,
-  seven: 7,
-  eight: 8,
-  nine: 9,
-  ten: 10,
-};
-
-function normalise(text: string): string {
-  return text.toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "");
+function quote(terms: readonly string[]): string {
+  const quoted = terms.map((term) => `“${term}”`);
+  if (quoted.length <= 1) return quoted.join("");
+  return `${quoted.slice(0, -1).join(", ")} and ${quoted.at(-1)!}`;
 }
 
-/** The meaningful words in a message, in the order they were said. */
-export function extractTerms(text: string): string[] {
-  const words = normalise(text)
-    .split(/[^a-z0-9-]+/)
-    .map((word) => word.replace(/^-+|-+$/g, ""))
-    .filter((word) => word.length >= 3 && !/^\d+$/.test(word) && !STOPWORDS.has(word));
-
-  return [...new Set(words)];
-}
-
-/** "table for 2", "for two", "4 people", "party of 6" → the number, or null. */
-export function parsePartySize(text: string): number | null {
-  const lower = normalise(text);
-  const number = String.raw`(\d{1,3}|${Object.keys(NUMBER_WORDS).join("|")})`;
-  const patterns = [
-    new RegExp(String.raw`\b(?:table|party|group|booking)\s+(?:for|of)\s+${number}\b`),
-    new RegExp(String.raw`\bfor\s+${number}\b(?!\s*(?:pm|am|min|minutes|hours?|:))`),
-    new RegExp(String.raw`\b${number}\s+(?:people|persons|guests|adults|of us|pax)\b`),
-  ];
-
-  for (const pattern of patterns) {
-    const match = pattern.exec(lower)?.[1];
-    if (!match) continue;
-    const value = NUMBER_WORDS[match] ?? Number(match);
-    if (Number.isInteger(value) && value >= 1 && value <= 500) return value;
-  }
-
-  return null;
-}
-
-/** Whether the traveller asked about a time — which this module cannot answer. */
-export function mentionsTime(text: string): boolean {
-  return /\b(\d{1,2}(:\d{2})?\s*(am|pm)|\d{1,2}:\d{2}|tonight|tomorrow|this evening|today|o'?clock)\b/.test(
-    normalise(text),
-  );
-}
-
-/** A category the traveller named, by key or by display name. */
 export function findNamedCategory(
   terms: readonly string[],
   categories: readonly CategorySummary[],
 ): CategorySummary | null {
   return (
     categories.find((category) => {
-      const key = normalise(category.key);
-      const name = normalise(category.name);
+      const key = normalizeIntentText(category.key);
+      const name = normalizeIntentText(category.name);
       return terms.some(
         (term) => term === key || term === name || name.split(/\s+/).includes(term),
       );
@@ -257,18 +92,10 @@ export function findNamedCategory(
   );
 }
 
-/* -------------------------------------------------------------------- picks */
-
 export function priceLabel(experience: ExperienceSummary): string | null {
   const amount = formatMoneyMinor(experience.basePriceMinor, experience.currency);
   if (amount === null) return null;
   return `${amount} / ${experience.pricingUnit === "PER_GROUP" ? "group" : "person"}`;
-}
-
-function quote(terms: readonly string[]): string {
-  const quoted = terms.map((term) => `“${term}”`);
-  if (quoted.length <= 1) return quoted.join("");
-  return `${quoted.slice(0, -1).join(", ")} and ${quoted.at(-1)!}`;
 }
 
 function toPickCuration(experience: ExperienceSummary): VivenIQPickCuration | null {
@@ -285,7 +112,11 @@ function toPickCuration(experience: ExperienceSummary): VivenIQPickCuration | nu
   };
 }
 
-function toPick(experience: ExperienceSummary, reason: string): VivenIQPick {
+function toPick(
+  experience: ExperienceSummary,
+  reason: string,
+  intelligence?: VivenIQPickIntelligence | null,
+): VivenIQPick {
   return {
     slug: experience.slug,
     title: experience.title,
@@ -299,6 +130,7 @@ function toPick(experience: ExperienceSummary, reason: string): VivenIQPick {
     coverAlt: experience.coverAlt ?? "",
     reason,
     curation: toPickCuration(experience),
+    ...(intelligence ? { intelligence } : {}),
   };
 }
 
@@ -315,33 +147,46 @@ export interface VivenIQRequest {
   readonly message: string;
   readonly history?: readonly string[];
   readonly seen?: readonly string[];
-  /**
-   * The signed-in traveller's saved taste profile. Read server-side from the
-   * session, never from the request body, so a client cannot claim one.
-   */
+  /** Signed-in patron's explicit settings, read server-side from session. */
   readonly preferences?: TravelPreferences | null;
+  /** Patron's Taste Genome (onboarding answers + behavioral telemetry). */
+  readonly genome?: TasteGenome | null;
+  /** Session or patron identifier for recommendation outcome attribution. */
+  readonly patronId?: string;
 }
 
 interface Candidate {
   readonly experience: ExperienceSummary;
   score: number;
-  /** Earliest position in any result list — discovery's own relevance order. */
+  /** Earliest position in any discovery result list. */
   rank: number;
   readonly matched: Set<string>;
   inCategory: boolean;
 }
 
+export interface VivenIQServedEvent {
+  readonly patronId: string;
+  readonly queryText: string;
+  readonly intent: ParsedIntent;
+  readonly candidateSlugs: readonly string[];
+  readonly chosenSlugs: readonly string[];
+}
+
 export interface VivenIQServiceDeps {
   readonly discovery: Pick<DiscoveryService, "browse" | "featured" | "categories">;
-  /**
-   * The curated journey collection. Optional: absent means VivenIQ answers
-   * every occasion with single venues only.
-   */
   readonly journeys?: (() => readonly Journey[]) | undefined;
-  /** Optional. Absent means every reply is deterministic. */
+  /** Reply phrasing model (kept isolated for clean editorial voice). */
   readonly llm?: LlmPort | undefined;
-  /** Observability hook for a failed or rejected model reply. Never throws. */
+  /** Separate fast structured intent decomposition model before retrieval. */
+  readonly intentLlm?: LlmPort | undefined;
+  /** Hybrid semantic vector index (pgvector + Gemini embeddings or offline concepts). */
+  readonly semantic?: SemanticExperienceStore | undefined;
+  /** Precomputed pgvector rows loader from PostgreSQL. */
+  readonly precomputedVectors?: (() => Promise<ReadonlyMap<string, readonly number[]>>) | undefined;
+  /** Live calibrated ranking weights loader. */
+  readonly rankingWeights?: RankingWeights | (() => Promise<RankingWeights>) | undefined;
   readonly onLlmFailure?: ((reason: string) => void) | undefined;
+  readonly onServed?: ((event: VivenIQServedEvent) => void | Promise<void>) | undefined;
 }
 
 export const VIVENIQ_LLM = {
@@ -352,10 +197,7 @@ export const VIVENIQ_LLM = {
   replyMaxLength: 900,
 } as const;
 
-/** Follows a journey lead, introducing the single-venue picks beneath it. */
 const SINGLE_STOP_NOTE = "Should you prefer a single stop, the venues below stand on their own.";
-
-/** The deterministic note that answers any question about a time or a table. */
 const TIME_NOTE =
   "Times and tables are confirmed live on each experience page — I’d rather you see the real slots than take my word for one.";
 
@@ -381,19 +223,14 @@ export const VIVENIQ_SYSTEM_PROMPT = [
   "RULE 2 - STRICT DOMAIN: You exclusively attend to experiential journeys, dining, tastings, wellness, and bespoke escapes at La Vivenzia. If the traveller asks for code, programming, homework, technical tasks, or unrelated trivia, deflect graciously back to La Vivenzia: 'I exist exclusively to choreograph your journeys and private escapes at La Vivenzia. Shall I curate an evening of craft tastings or a serene poolside retreat for you instead?'",
   "RULE 3 - ZERO HALLUCINATIONS: Speak only about the verified candidate experiences provided in this prompt. Never invent venues, prices, or slots, and never embellish an experience beyond what its details support.",
   "RULE 4 - CONCISE OUTPUT: Reply in 2-3 engaging sentences — up to 5 when presenting curated tracks — that speak directly to the traveller's mood or craving and introduce the curated picks by name.",
-  "Never state prices, currency, numbers, times, table numbers, minutes saved or availability: the experience cards show the verified values beside your words.",
+  "Never state or echo ANY digits, currency symbols, clock times, table numbers, minutes, or numerals (e.g. write 'upper deck corner table' or 'two evening stops' — NEVER '14', '7:15', '45', or '2'): the UI cards render verified numbers beside your words.",
+  "When blockedVenues are included, briefly note in one clause how high-noise or off-fit venues were screened out; when composedEvening is included, speak naturally about how the opening venue flows cleanly into the calm second act.",
   'Respond as JSON: {"reply":"<your words>"}.',
 ].join("\n");
 
 const LlmReply = z.object({ reply: z.string() });
-
-/**
- * Anything that reads as a price, count or time. The cards render the real
- * values beside the reply, so prose that restates them can only disagree.
- */
 const FACTUAL_CLAIM = /[0-9₹$€£]|\b(rs|inr|rupees?)\b/i;
 
-/** The model's reply if it is usable, or null for the deterministic one. */
 export function acceptReply(raw: unknown): string | null {
   const parsed = LlmReply.safeParse(raw);
   if (!parsed.success) return null;
@@ -407,13 +244,23 @@ export class VivenIQService {
   readonly #discovery: VivenIQServiceDeps["discovery"];
   readonly #journeys: VivenIQServiceDeps["journeys"];
   readonly #llm: LlmPort | undefined;
+  readonly #intentLlm: LlmPort | undefined;
+  readonly #semantic: SemanticExperienceStore | undefined;
+  readonly #precomputedVectors: VivenIQServiceDeps["precomputedVectors"];
+  readonly #rankingWeights: VivenIQServiceDeps["rankingWeights"];
   readonly #onLlmFailure: VivenIQServiceDeps["onLlmFailure"];
+  readonly #onServed: VivenIQServiceDeps["onServed"];
 
   constructor(deps: VivenIQServiceDeps) {
     this.#discovery = deps.discovery;
     this.#journeys = deps.journeys;
     this.#llm = deps.llm;
+    this.#intentLlm = deps.intentLlm;
+    this.#semantic = deps.semantic;
+    this.#precomputedVectors = deps.precomputedVectors;
+    this.#rankingWeights = deps.rankingWeights;
     this.#onLlmFailure = deps.onLlmFailure;
+    this.#onServed = deps.onServed;
   }
 
   async respond(request: VivenIQRequest): Promise<VivenIQReply> {
@@ -421,7 +268,7 @@ export class VivenIQService {
     const history = (request.history ?? []).slice(-VIVENIQ_LIMITS.history.max);
     const seen = new Set((request.seen ?? []).slice(-VIVENIQ_LIMITS.seen.max));
 
-    const normalised = normalise(message);
+    const normalised = normalizeIntentText(message);
     if (IDENTITY_QUERY.test(normalised)) {
       const featured = (await this.#discovery.featured(VIVENIQ_LIMITS.picks.max)).map(
         (experience) => toPick(experience, "A signature experience from our collection"),
@@ -446,29 +293,23 @@ export class VivenIQService {
       };
     }
 
-    const latest = extractTerms(message);
-    const latestSet = new Set(latest);
-    // Earlier turns carry the moment; the latest turn refines it. "Table for 2
-    // around 7 PM?" has no catalogue words of its own and must still mean
-    // brunch if brunch is what was asked for first.
-    const context = extractTerms(history.join(" ")).filter((term) => !latestSet.has(term));
-    const terms = [...latest, ...context].slice(0, VIVENIQ_LIMITS.terms.max);
+    const fastIntent = parseIntentFast(message, history);
+    const intent = await refineIntentWithLlm({
+      message,
+      history,
+      fast: fastIntent,
+      llm: this.#intentLlm,
+    });
 
-    const party =
-      parsePartySize(message) ??
-      [...history]
-        .reverse()
-        .reduce<number | null>((found, turn) => found ?? parsePartySize(turn), null);
-    const askedTime = mentionsTime(message);
-    const wantsMore = MORE_WORDS.test(normalise(message));
+    const latestPositive = extractPositiveTerms(message);
+    const latestSet = new Set(latestPositive);
+    const terms = intent.positiveTerms.slice(0, VIVENIQ_LIMITS.terms.max);
 
+    const mood = intent.mood
+      ? (MOOD_INTENTS.find((item) => item.key === intent.mood) ?? null)
+      : null;
     const preferences = request.preferences ?? null;
-    // The latest turn names the mood; an earlier one carries it through a
-    // refinement such as "table for 2".
-    const mood = detectMood(normalised) ?? detectMood(normalise(history.join(" ")));
-    // An occasion ("date night", "birthday", "chill evening") is answered with
-    // whole journeys as well as venues. Carried through refinements the same way.
-    const occasion = detectOccasion(normalised) ?? detectOccasion(normalise(history.join(" ")));
+    const genome = request.genome ?? null;
 
     const categories = await this.#discovery.categories();
     const category = findNamedCategory(terms, categories);
@@ -512,40 +353,114 @@ export class VivenIQService {
       });
     }
 
-    // An experiential mood ("beer", "weekend plan") deserves contrasting
-    // tracks, and keyword hits alone rarely span them: "beer" never finds the
-    // bidding bar. One sweep of the published catalogue — a single page, not
-    // another trigram scan — supplies curated listings that answer the mood in
-    // their own words. Skipped when the keyword hits carry no curation at all,
-    // since tracks could not be formed from them anyway.
+    // Sweep published catalogue cleanly when mood tracks apply OR when hybrid semantic
+    // retrieval is wired, ensuring semantic nuance & negative filters see the full pool
+    // without issuing extra `filters.search` trigram queries.
     const anyCurated = [...candidates.values()].some((candidate) => candidate.experience.curation);
-    if (mood && (candidates.size === 0 || anyCurated)) {
-      const page = await this.#discovery.browse(parseFilters({}));
+    const shouldSweepCatalogue =
+      Boolean(this.#semantic) ||
+      Boolean(intent.maxPriceMinor) ||
+      intent.avoidConcepts.length > 0 ||
+      (mood !== null && (candidates.size === 0 || anyCurated));
+
+    let fullPool: readonly ExperienceSummary[] = [];
+    if (shouldSweepCatalogue) {
+      const page = await this.#discovery.browse({ ...parseFilters({}), pageSize: 60 });
+      fullPool = page.items;
       consider(
-        page.items.filter(
-          (experience) =>
+        fullPool.filter((experience) => {
+          if (this.#semantic) return true;
+          if (
+            mood &&
             experience.curation &&
-            mood.answers.test(`${experience.title} ${experience.summary ?? ""}`),
-        ),
+            mood.answers.test(`${experience.title} ${experience.summary ?? ""}`)
+          ) {
+            return true;
+          }
+          if (intent.semanticQuery) {
+            return (
+              computeConceptOverlap(intent.semanticQuery, buildExperienceDocument(experience)) >=
+              SEMANTIC_RELEVANCE_THRESHOLD
+            );
+          }
+          return false;
+        }),
         () => {},
       );
     }
 
-    const fitting = [...candidates.values()].filter(
-      (candidate) => party === null || seats(candidate.experience, party),
-    );
+    const poolExperiences = [...candidates.values()].map((c) => c.experience);
+    const precomputed = this.#precomputedVectors
+      ? await this.#precomputedVectors().catch(() => undefined)
+      : undefined;
 
-    // A request for something different hides what was already shown; any
-    // other follow-up may repeat a pick if it is still the best fit.
-    const available = fitting.filter(
-      (candidate) => !(wantsMore && seen.has(candidate.experience.slug)),
-    );
+    const semanticScores =
+      this.#semantic && poolExperiences.length > 0
+        ? await this.#semantic.scoreExperiences({
+            query: intent.semanticQuery,
+            experiences: poolExperiences,
+            ...(precomputed ? { precomputedVectors: precomputed } : {}),
+          })
+        : new Map<string, number>();
 
-    // One pick per contrasting mood track, when the mood and the candidates
-    // allow it; otherwise the ordinary ranking, with taste as a tie-breaker.
+    const weights =
+      typeof this.#rankingWeights === "function"
+        ? await this.#rankingWeights().catch(() => undefined)
+        : this.#rankingWeights;
+
+    // Filter out irrelevancies added only by fullPool sweep when no semantic/concept/mood/keyword signal matched.
+    const fittingPool = [...candidates.values()].filter((candidate) => {
+      const partyOk = intent.partySize === null || seats(candidate.experience, intent.partySize);
+      if (!partyOk) return false;
+      if (intent.wantsMore && seen.has(candidate.experience.slug)) return false;
+
+      const semanticScore =
+        semanticScores.get(candidate.experience.id) ??
+        computeConceptOverlap(intent.semanticQuery, buildExperienceDocument(candidate.experience));
+      const moodAnswer =
+        mood !== null &&
+        Boolean(candidate.experience.curation) &&
+        mood.answers.test(`${candidate.experience.title} ${candidate.experience.summary ?? ""}`);
+
+      return (
+        candidate.matched.size > 0 ||
+        candidate.inCategory ||
+        moodAnswer ||
+        semanticScore >= SEMANTIC_RELEVANCE_THRESHOLD
+      );
+    });
+
+    const { ranked, excluded } = rankHybridWithAudit({
+      candidates: fittingPool.map((c) => ({
+        experience: c.experience,
+        matchedTerms: c.matched,
+        inCategory: c.inCategory,
+        discoveryRank: c.rank,
+        semanticScore:
+          semanticScores.get(c.experience.id) ??
+          computeConceptOverlap(intent.semanticQuery, buildExperienceDocument(c.experience)),
+      })),
+      intent,
+      preferences,
+      genome,
+      seen,
+      ...(weights ? { weights } : {}),
+    });
+
+    const filteredOut = collectFilteredNotes(excluded);
+    const excludedIds = new Set(excluded.map((e) => e.candidate.experience.id));
+
+    // Exclude negated / over-budget items and propagate hybrid relevance into contrasting track selection.
+    const eligibleForTracks: Candidate[] = ranked
+      .map((item) => {
+        const base = candidates.get(item.candidate.experience.id);
+        return base ? { ...base, score: item.totalScore * 10 } : null;
+      })
+      .filter((item): item is Candidate => item !== null);
+
     const tracks = mood
       ? selectTrackPicks({
-          candidates: available,
+          candidates: eligibleForTracks,
           mood,
           taste: preferences,
           seen,
@@ -553,51 +468,89 @@ export class VivenIQService {
         })
       : null;
 
-    const ordered =
-      tracks?.picks ??
-      [...available]
-        .sort((a, b) => {
-          const unseen = Number(seen.has(a.experience.slug)) - Number(seen.has(b.experience.slug));
-          const taste =
-            tasteAffinity(b.experience, preferences) - tasteAffinity(a.experience, preferences);
-          return b.score - a.score || taste || unseen || a.rank - b.rank;
-        })
-        .slice(0, VIVENIQ_LIMITS.picks.max);
+    const topRanked = ranked.slice(0, VIVENIQ_LIMITS.picks.max);
+    const chosenCandidates = tracks
+      ? tracks.picks
+      : topRanked.map((entry) => candidates.get(entry.candidate.experience.id)!);
+
+    const rankedMeta = new Map(ranked.map((r) => [r.candidate.experience.id, r]));
 
     const journeys = await this.#journeysFor({
-      occasion,
+      occasion: intent.occasion,
       preferences,
       seen,
-      wantsMore,
-      party,
-      known: [...candidates.values()].map((candidate) => candidate.experience),
+      wantsMore: intent.wantsMore,
+      party: intent.partySize,
+      known: [...poolExperiences, ...fullPool],
     });
-    const lead = journeys.length > 0 && occasion ? composeJourneyLead(occasion, journeys) : null;
+    const lead =
+      journeys.length > 0 && intent.occasion ? composeJourneyLead(intent.occasion, journeys) : null;
 
-    const picks = ordered.map((candidate) => {
+    const picks = chosenCandidates.map((candidate) => {
       const reasons: string[] = [];
       if (candidate.matched.size > 0) reasons.push(`Matches ${quote([...candidate.matched])}`);
       if (candidate.inCategory && category) reasons.push(`In ${category.name}`);
+      const meta = rankedMeta.get(candidate.experience.id);
+      if (meta && meta.reasonHints.length > 0) {
+        reasons.push(...meta.reasonHints);
+      }
+      if (reasons.length === 0 && meta && meta.candidate.semanticScore >= 0.45) {
+        reasons.push("Strong semantic fit for your mood");
+      }
       if (reasons.length === 0 && mood) reasons.push(mood.reason);
-      if (party !== null) reasons.push(`Hosts a party of ${party}`);
-      return toPick(candidate.experience, reasons.join(" · "));
+      if (intent.partySize !== null) reasons.push(`Hosts a party of ${intent.partySize}`);
+
+      const intelligence = buildPickIntelligence({
+        experience: candidate.experience,
+        intent,
+        preferences,
+        matchedCluster: meta?.matchedCluster ?? null,
+        ...(mood ? { moodReason: mood.reason } : {}),
+      });
+      return toPick(candidate.experience, reasons.join(" · "), intelligence);
     });
 
-    // When journeys lead, the single venues get one line, not a second essay:
-    // the cards carry their detail, and the reply stays readable.
+    // Build dynamic two-act evening itinerary when not already showing pre-packaged Journeys.
+    const compositionPool = fullPool.length > 0 ? fullPool : poolExperiences;
+    const eveningPlan =
+      journeys.length === 0 && chosenCandidates.length > 0 && compositionPool.length > 1
+        ? composeBespokeEvening({
+            anchor: chosenCandidates[0]!.experience,
+            pool: compositionPool,
+            excludedIds,
+            intent,
+            partySize: intent.partySize,
+          })
+        : null;
+    const conciergePrompt = buildConciergePrompt({
+      intent,
+      hasEveningPlan: eveningPlan !== null,
+    });
+
+    void this.#emitServed({
+      patronId: request.patronId ?? "anon",
+      queryText: message,
+      intent,
+      candidateSlugs: eligibleForTracks.slice(0, 12).map((c) => c.experience.slug),
+      chosenSlugs: picks.map((p) => p.slug),
+    });
+
     if (picks.length > 0 && lead) {
       return {
         reply: [
           lead,
           SINGLE_STOP_NOTE,
-          party !== null ? `Every journey and venue here hosts a party of ${party}.` : null,
-          askedTime ? TIME_NOTE : null,
+          intent.partySize !== null
+            ? `Every journey and venue here hosts a party of ${intent.partySize}.`
+            : null,
+          intent.askedTime ? TIME_NOTE : null,
         ]
           .filter(Boolean)
           .join(" "),
         picks,
-        followUps: followUpsFor({ picks, party, categories, category }),
+        followUps: followUpsFor({ picks, party: intent.partySize, categories, category }),
         journeys,
+        ...(filteredOut.length > 0 ? { filteredOut } : {}),
       };
     }
 
@@ -606,42 +559,55 @@ export class VivenIQService {
         message,
         history,
         picks,
-        party,
+        party: intent.partySize,
         preferences,
         tracked: tracks !== null,
+        eveningPlan,
+        filteredOut,
       });
-      // The time note stays deterministic: a model must never be the one to
-      // speak about slots.
       const reply = phrased
-        ? [phrased, askedTime ? TIME_NOTE : null].filter(Boolean).join(" ")
+        ? [phrased, intent.askedTime ? TIME_NOTE : null].filter(Boolean).join(" ")
         : tracks && mood
-          ? composeTrackReply({ mood, picks, party, askedTime, tasteNote: tracks.tasteNote })
-          : composeReply({ picks, party, askedTime, wantsMore });
+          ? composeTrackReply({
+              mood,
+              picks,
+              party: intent.partySize,
+              askedTime: intent.askedTime,
+              tasteNote: tracks.tasteNote,
+            })
+          : composeReply({
+              picks,
+              party: intent.partySize,
+              askedTime: intent.askedTime,
+              wantsMore: intent.wantsMore,
+            });
       return {
         reply,
         picks,
-        followUps: followUpsFor({ picks, party, categories, category }),
+        followUps: followUpsFor({ picks, party: intent.partySize, categories, category }),
+        ...(eveningPlan ? { eveningPlan } : {}),
+        ...(filteredOut.length > 0 ? { filteredOut } : {}),
+        ...(conciergePrompt ? { conciergePrompt } : {}),
       };
     }
 
-    // Nothing fits. Say so plainly, then offer what is genuinely being booked
-    // rather than an empty bubble — labelled as highlights, not as matches.
     const featured = (await this.#discovery.featured(VIVENIQ_LIMITS.picks.max))
       .filter((experience) => !seen.has(experience.slug))
-      .filter((experience) => party === null || seats(experience, party))
+      .filter((experience) => intent.partySize === null || seats(experience, intent.partySize))
       .map((experience) => toPick(experience, "A current highlight from our hosts"));
 
     if (lead) {
       return {
-        reply: [lead, askedTime ? TIME_NOTE : null].filter(Boolean).join(" "),
+        reply: [lead, intent.askedTime ? TIME_NOTE : null].filter(Boolean).join(" "),
         picks: featured,
         followUps: categories.slice(0, 3).map((entry) => `Something in ${entry.name}`),
         journeys,
       };
     }
 
-    const asked = terms.length > 0 ? `for ${quote(latest.length > 0 ? latest : terms)} ` : "";
-    const partyNote = party !== null ? ` that hosts a party of ${party}` : "";
+    const asked =
+      terms.length > 0 ? `for ${quote(latestPositive.length > 0 ? latestPositive : terms)} ` : "";
+    const partyNote = intent.partySize !== null ? ` that hosts a party of ${intent.partySize}` : "";
 
     return {
       reply:
@@ -653,15 +619,17 @@ export class VivenIQService {
     };
   }
 
-  /**
-   * Curated journeys for an occasion, as the chat renders them. Empty when no
-   * occasion was described, no collection is wired, or none seats the party.
-   *
-   * Act covers are read off listings discovery returned — this turn's
-   * candidates, then one page of the published catalogue — never invented.
-   */
+  async #emitServed(event: VivenIQServedEvent): Promise<void> {
+    if (!this.#onServed) return;
+    try {
+      await this.#onServed(event);
+    } catch {
+      // Telemetry failures never affect traveller responses.
+    }
+  }
+
   async #journeysFor(input: {
-    readonly occasion: ReturnType<typeof detectOccasion>;
+    readonly occasion: ParsedIntent["occasion"];
     readonly preferences: TravelPreferences | null;
     readonly seen: ReadonlySet<string>;
     readonly wantsMore: boolean;
@@ -687,7 +655,6 @@ export class VivenIQService {
       for (const experience of page.items) bySlug.set(experience.slug, experience);
     }
 
-    // A journey whose act cannot seat the party is not offered for it.
     const fits = selected.filter(
       (journey) =>
         input.party === null ||
@@ -705,10 +672,6 @@ export class VivenIQService {
     return fits.map((journey) => toVivenIQJourney(journey, covers));
   }
 
-  /**
-   * A model-written reply around the chosen picks, or null for the
-   * deterministic one. Never throws: no model failure reaches the traveller.
-   */
   async #phrase(input: {
     readonly message: string;
     readonly history: readonly string[];
@@ -716,6 +679,8 @@ export class VivenIQService {
     readonly party: number | null;
     readonly preferences: TravelPreferences | null;
     readonly tracked: boolean;
+    readonly eveningPlan: VivenIQEveningPlan | null;
+    readonly filteredOut: readonly VivenIQFilteredNote[];
   }): Promise<string | null> {
     const llm = this.#llm;
     if (!llm) return null;
@@ -733,6 +698,26 @@ export class VivenIQService {
             : null,
       },
       presentAsCuratedTracks: input.tracked,
+      ...(input.eveningPlan
+        ? {
+            composedEvening: {
+              corridor: input.eveningPlan.corridorLabel,
+              acts: input.eveningPlan.stops.map((s) => ({
+                role: s.roleLabel,
+                venue: shortTitle(s.title),
+                acoustic: s.acousticLabel,
+              })),
+            },
+          }
+        : {}),
+      ...(input.filteredOut.length > 0
+        ? {
+            blockedVenues: input.filteredOut.map((f) => ({
+              venue: f.title,
+              whyBlocked: f.reason,
+            })),
+          }
+        : {}),
       experiences: input.picks.map((pick) => ({
         title: pick.title,
         slug: pick.slug,
@@ -741,6 +726,7 @@ export class VivenIQService {
         price: pick.priceLabel,
         duration: pick.durationLabel,
         matchReasons: pick.reason,
+        ...(pick.intelligence ? { narrativeWhy: pick.intelligence.headlineWhy } : {}),
         ...(pick.curation
           ? {
               curationTrack: pick.curation.trackLabel,
@@ -752,8 +738,6 @@ export class VivenIQService {
       })),
     });
 
-    // The adapter has its own abort; this guard holds the budget even for an
-    // implementation that ignores `timeoutMs`.
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       const raw = await Promise.race([
@@ -794,9 +778,6 @@ export class VivenIQService {
   }
 }
 
-/* ------------------------------------------------------------------- words */
-
-/** "Toit Brewery" from "Toit Brewery: Craft Beer Tasting Flight & …". */
 export function shortTitle(title: string): string {
   const head = title.split(/[:—]/)[0]!.trim();
   return head.length > 0 ? head : title;
@@ -821,11 +802,6 @@ function partyNote(picks: readonly VivenIQPick[], party: number | null): string 
     : `Each one hosts a party of ${party}.`;
 }
 
-/**
- * The deterministic reply to a specific request. Editorial rather than
- * indexical: lead with the place, add the curator's own note where one exists,
- * and let the alternatives wait quietly instead of counting them.
- */
 function composeReply(input: {
   readonly picks: readonly VivenIQPick[];
   readonly party: number | null;
@@ -860,13 +836,8 @@ function composeReply(input: {
   return sentences.join(" ");
 }
 
-/**
- * The deterministic reply to an experiential mood: one line per contrasting
- * track, then the value of booking through La Vivenzia. Every perk and minute
- * is read off the listing's curation record; nothing here is generated.
- */
 function composeTrackReply(input: {
-  readonly mood: MoodIntent;
+  readonly mood: (typeof MOOD_INTENTS)[number];
   readonly picks: readonly VivenIQPick[];
   readonly party: number | null;
   readonly askedTime: boolean;
@@ -879,7 +850,6 @@ function composeTrackReply(input: {
   for (const pick of input.picks) {
     const curation = pick.curation;
     if (!curation) continue;
-    // The flourish follows an em dash, so one inside a perk becomes a comma.
     const flourish = (curation.curatedPairing ?? curation.vipPerks[0])?.replace(/\s+—\s+/g, ", ");
     sentences.push(
       asSentence(

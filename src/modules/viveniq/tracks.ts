@@ -50,7 +50,7 @@ export interface MoodIntent {
 export const MOOD_INTENTS: readonly MoodIntent[] = [
   {
     key: "drinks",
-    asks: /\b(beers?|brew(s|ery|eries|house|pub)?|pints?|ales?|lagers?|craft|drinks?|drinking|daaru|daru|sharab|cocktails?|pubs?|bars?|taproom|pini|peeni|peena|pina)\b/,
+    asks: /\b(beers?|brew(s|ery|eries|house|pub)?|pints?|ales?|lagers?|craft[\s-]+(beers?|brews?|pours?|ales?|cocktails?|drinks?)|drinks?|drinking|daaru|daru|sharab|cocktails?|pubs?|bars?|taproom|pini|peeni|peena|pina)\b/,
     answers:
       // "Brews", "brewery", "brewhouse" — but not "manual brew", which is coffee.
       /\b(beers?|brews|brew(ery|eries|house|pub|master)|pints?|ales?|lagers?|draught|taps?|drinks?|cocktails?|bars?|pubs?)\b/i,
@@ -238,9 +238,13 @@ export function selectTrackPicks<T extends TrackCandidate>(input: {
 
   // Within a track the strongest candidate wins; between equals, one from a
   // category not yet shown — so "weekend plan" is not three bars in a row.
-  const take = (track: CurationTrack) => {
+  const take = (track: CurationTrack, requireDirectAnswer = false) => {
     if (picks.length >= input.limit || taken.has(track)) return;
-    const inTrack = ranked.filter((candidate) => trackOf(candidate) === track);
+    const inTrack = ranked.filter(
+      (candidate) =>
+        trackOf(candidate) === track &&
+        (!requireDirectAnswer || mood.answers.test(listingText(candidate.experience))),
+    );
     const top = inTrack[0];
     if (!top) return;
     const best =
@@ -256,10 +260,12 @@ export function selectTrackPicks<T extends TrackCandidate>(input: {
 
   const ordered = trackOrder(mood, taste);
   const calm = prefersCalm(taste);
-  ordered.filter((track) => !(calm && track === "HIGH_OCTANE_NIGHTLIFE")).forEach(take);
+  ordered
+    .filter((track) => !(calm && track === "HIGH_OCTANE_NIGHTLIFE"))
+    .forEach((track) => take(track));
   CURATION_TRACKS.filter(
     (track) => !ordered.includes(track) && !(calm && track === "HIGH_OCTANE_NIGHTLIFE"),
-  ).forEach(take);
+  ).forEach((track) => take(track, true));
   // A calm profile is offered high energy only when there would otherwise be
   // no contrast at all. Two honest tracks beat a third it told us it avoids.
   if (calm && taken.size < 2) take("HIGH_OCTANE_NIGHTLIFE");
@@ -306,12 +312,11 @@ function describeTaste(
   }
   if (bypassedHighOctane) clauses.push("set the high-decibel rooms aside");
 
-  const cluster = picks
-    .map((pick) => inPreferredCluster(pick.experience, taste))
-    .find((key): key is ClusterKey => key !== null);
+  // Only claim locality if the primary venue (or majority of picks) is inside that cluster.
+  const cluster = picks[0] ? inPreferredCluster(picks[0].experience, taste) : null;
   if (cluster) {
     const label = CLUSTER_OPTIONS.find((option) => option.value === cluster)!.label;
-    clauses.push(`kept you close to ${label}`);
+    clauses.push(`kept your anchor close to ${label}`);
   }
 
   if (clauses.length === 0) return null;

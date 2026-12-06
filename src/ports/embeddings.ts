@@ -1,13 +1,16 @@
 /**
  * Embeddings port.
  *
- * ⚠️ NO PROVIDER IS SELECTED. Awaiting founder approval (ADR-0007).
- *
- * This is a blocking dependency for schema work, not just a vendor preference:
- * the chosen model fixes the vector dimension, which is baked into the pgvector
- * column definition. The `vector` extension is enabled, but no vector column
- * exists yet and none should be added until this is resolved.
+ * Uses 768-dimensional Matryoshka-normalized embeddings (`gemini-embedding-001`
+ * per ADR-0007) for hybrid pgvector similarity search and patron taste learning.
  */
+
+export type EmbeddingTaskType = "RETRIEVAL_DOCUMENT" | "RETRIEVAL_QUERY" | "SEMANTIC_SIMILARITY";
+
+export interface EmbedOptions {
+  readonly taskType?: EmbeddingTaskType;
+  readonly timeoutMs?: number;
+}
 
 export interface EmbeddingVector {
   readonly values: readonly number[];
@@ -17,8 +20,8 @@ export interface EmbeddingVector {
 }
 
 export interface EmbeddingsPort {
-  /** Dimension of the vectors this provider emits. */
+  /** Dimension of the vectors this provider emits (768 for pgvector HNSW). */
   readonly dimensions: number;
 
-  embed(texts: readonly string[]): Promise<readonly EmbeddingVector[]>;
+  embed(texts: readonly string[], options?: EmbedOptions): Promise<readonly EmbeddingVector[]>;
 }
