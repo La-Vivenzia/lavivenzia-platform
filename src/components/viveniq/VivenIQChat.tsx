@@ -8,6 +8,7 @@ import {
   ArrowRight,
   ArrowUp,
   Check,
+  ChevronDown,
   ChevronRight,
   Clock,
   Copy,
@@ -17,7 +18,6 @@ import {
   RotateCcw,
   ShieldCheck,
   Timer,
-  Volume2,
 } from "lucide-react";
 
 import { ApiError, api } from "@/lib/api-client";
@@ -214,12 +214,12 @@ export function VivenIQChat({ initialQuery }: { readonly initialQuery?: string }
   const latestReply = [...messages].reverse().find((entry) => entry.from === "viveniq");
 
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col">
-      <header className="flex flex-col items-center gap-4 text-center">
+    <div className="mx-auto flex w-full max-w-4xl flex-col">
+      <header className="flex flex-col items-center gap-3 text-center">
         <p className="eyebrow text-[10px] text-accent-ink dark:text-accent">
           VivenIQ · Bespoke Intelligence
         </p>
-        <h1 className="max-w-[18ch] font-display text-[34px] leading-[1.08] text-heading sm:text-[44px] lg:text-[52px]">
+        <h1 className="max-w-[18ch] font-display text-[32px] leading-[1.08] text-heading sm:text-[42px] lg:text-[48px]">
           Describe the moment. We’ll curate the rest.
         </h1>
         {empty ? (
@@ -231,7 +231,7 @@ export function VivenIQChat({ initialQuery }: { readonly initialQuery?: string }
       </header>
 
       {empty ? (
-        <section aria-label="Ways to begin" className="mt-10 flex flex-wrap justify-center gap-2">
+        <section aria-label="Ways to begin" className="mt-8 flex flex-wrap justify-center gap-2">
           {VIVENIQ_STARTERS.map((starter) => (
             <button key={starter} type="button" onClick={() => send(starter)} className={chip}>
               {starter}
@@ -246,115 +246,33 @@ export function VivenIQChat({ initialQuery }: { readonly initialQuery?: string }
           role="log"
           aria-live="polite"
           aria-label="Conversation with VivenIQ"
-          className="mt-10 flex flex-col gap-8"
+          className="mt-7 flex flex-col gap-6"
         >
           {messages.map((message) =>
             message.from === "you" ? (
               <li key={message.id} className="flex justify-end">
-                <p className="max-w-[80%] rounded-pill bg-primary px-4 py-2 text-[14px] text-text-inverse">
+                <p className="max-w-[85%] rounded-pill bg-primary px-4 py-2 text-[13.5px] text-text-inverse sm:max-w-[75%]">
                   <span className="sr-only">You: </span>
                   {message.text}
                 </p>
               </li>
             ) : (
-              <li key={message.id} className="flex flex-col gap-5">
-                <p className="max-w-[56ch] font-display text-[18px] leading-snug text-heading sm:text-[20px]">
-                  <span className="sr-only">VivenIQ: </span>
-                  {message.text}
-                </p>
-
-                {message.eveningPlan ? (
-                  <BespokeEveningCard
-                    plan={message.eveningPlan}
-                    onSelectStop={(slug) =>
-                      sendTelemetry([{ type: "card_click", experienceId: slug }])
-                    }
-                  />
-                ) : null}
-
-                {message.journeys.length > 0 ? (
-                  <section aria-label="Curated experiences" className="flex flex-col gap-3">
-                    <p className="eyebrow text-[10px] text-accent-ink dark:text-accent">
-                      Curated experiences · one booking each
-                    </p>
-                    <ul className="grid gap-4 lg:grid-cols-2">
-                      {message.journeys.map((journey) => (
-                        <JourneyCard key={journey.id} journey={journey} />
-                      ))}
-                    </ul>
-                  </section>
-                ) : null}
-
-                {message.picks.length > 0 ? (
-                  <section aria-label="Individual options" className="flex flex-col gap-2.5">
-                    {message.eveningPlan ? (
-                      <p className="eyebrow text-[10px] text-fg-subtle">
-                        Or pick a single venue stand-alone
-                      </p>
-                    ) : null}
-                    <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                      {message.picks.map((pick) => (
-                        <PickCard
-                          key={pick.slug}
-                          pick={pick}
-                          onSelect={() =>
-                            sendTelemetry([
-                              {
-                                type: "card_click",
-                                experienceId: pick.slug,
-                                ...(pick.curation ? { track: pick.curation.track } : {}),
-                              },
-                            ])
-                          }
-                        />
-                      ))}
-                    </ul>
-                  </section>
-                ) : null}
-
-                {message.filteredOut.length > 0 ? (
-                  <aside
-                    aria-label="Excluded for balance"
-                    className="rounded-card border border-line bg-surface-2/60 px-4 py-3"
-                  >
-                    <p className="inline-flex items-center gap-1.5 text-[11px] font-medium tracking-wide text-fg-muted uppercase">
-                      <ShieldCheck
-                        className="h-3.5 w-3.5 text-accent-ink dark:text-accent"
-                        strokeWidth={1.8}
-                        aria-hidden="true"
-                      />
-                      Screened out for tonight’s balance
-                    </p>
-                    <ul className="mt-2 flex flex-col gap-1">
-                      {message.filteredOut.map((item) => (
-                        <li key={item.slug} className="text-[12px] text-fg-muted">
-                          <span className="font-medium text-fg">{item.title}</span> — {item.reason}
-                        </li>
-                      ))}
-                    </ul>
-                  </aside>
-                ) : null}
-
-                {message === latestReply && message.conciergePrompt && !sending ? (
-                  <p className="text-[13px] font-light text-fg-muted italic">
-                    {message.conciergePrompt}
-                  </p>
-                ) : null}
-
-                {message === latestReply && message.followUps.length > 0 && !sending ? (
-                  <div className="flex flex-wrap gap-2" aria-label="Refine">
-                    {message.followUps.map((followUp) => (
-                      <button
-                        key={followUp}
-                        type="button"
-                        onClick={() => send(followUp)}
-                        className={chip}
-                      >
-                        {followUp}
-                      </button>
-                    ))}
-                  </div>
-                ) : null}
+              <li key={message.id} className="flex flex-col gap-4">
+                <ReplyStreamItem
+                  message={message}
+                  isLatest={message === latestReply}
+                  sending={sending}
+                  onSelectPick={(slug, track) =>
+                    sendTelemetry([
+                      {
+                        type: "card_click",
+                        experienceId: slug,
+                        ...(track ? { track } : {}),
+                      },
+                    ])
+                  }
+                  onFollowUp={send}
+                />
               </li>
             ),
           )}
@@ -418,10 +336,240 @@ export function VivenIQChat({ initialQuery }: { readonly initialQuery?: string }
   );
 }
 
-/** How many perks a card shows. The listing page carries the rest. */
-const CARD_PERKS = 2;
+/** Compact concierge reply stream with segmented evening/venues switch and zero wall-of-text clutter. */
+function ReplyStreamItem({
+  message,
+  isLatest,
+  sending,
+  onSelectPick,
+  onFollowUp,
+}: {
+  readonly message: Extract<Message, { readonly from: "viveniq" }>;
+  readonly isLatest: boolean;
+  readonly sending: boolean;
+  readonly onSelectPick: (slug: string, track?: string) => void;
+  readonly onFollowUp: (text: string) => void;
+}) {
+  const hasEvening = Boolean(message.eveningPlan);
+  const [tab, setTab] = useState<"evening" | "venues">(hasEvening ? "evening" : "venues");
+  const [showScreenedOut, setShowScreenedOut] = useState(false);
 
-/** One listing in the stream. Every figure is the server's, rendered as given. */
+  // Trim redundant bullet repetition in the editorial narrative when interactive cards sit directly beneath.
+  const leadParagraph = hasEvening ? conciseLead(message.text) : message.text;
+
+  return (
+    <>
+      <p className="max-w-[66ch] font-display text-[17px] leading-relaxed text-heading sm:text-[18.5px]">
+        <span className="sr-only">VivenIQ: </span>
+        {leadParagraph}
+      </p>
+
+      {hasEvening || message.filteredOut.length > 0 ? (
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          {hasEvening && message.picks.length > 0 ? (
+            <div
+              role="tablist"
+              aria-label="Response layout"
+              className="inline-flex rounded-pill border border-line bg-surface-2 p-0.5"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={tab === "evening"}
+                onClick={() => setTab("evening")}
+                className={cn(
+                  "rounded-pill px-3.5 py-1.5 text-[12px] font-medium transition-all",
+                  tab === "evening"
+                    ? "bg-surface text-heading shadow-xs"
+                    : "text-fg-muted hover:text-fg",
+                )}
+              >
+                Choreographed evening · 2 stops
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={tab === "venues"}
+                onClick={() => setTab("venues")}
+                className={cn(
+                  "rounded-pill px-3.5 py-1.5 text-[12px] font-medium transition-all",
+                  tab === "venues"
+                    ? "bg-surface text-heading shadow-xs"
+                    : "text-fg-muted hover:text-fg",
+                )}
+              >
+                Single venues ({message.picks.length})
+              </button>
+            </div>
+          ) : (
+            <div />
+          )}
+
+          {message.filteredOut.length > 0 ? (
+            <button
+              type="button"
+              onClick={() => setShowScreenedOut((open) => !open)}
+              aria-expanded={showScreenedOut}
+              className="inline-flex items-center gap-1.5 rounded-pill border border-line bg-surface px-3 py-1.5 text-[11.5px] text-fg-muted transition-colors hover:border-line-strong hover:text-fg"
+            >
+              <ShieldCheck
+                className="h-3.5 w-3.5 text-accent-ink dark:text-accent"
+                strokeWidth={1.8}
+                aria-hidden="true"
+              />
+              <span>
+                Screened out {message.filteredOut.length}{" "}
+                {message.filteredOut.length === 1 ? "room" : "rooms"}
+              </span>
+              <ChevronDown
+                className={cn("h-3 w-3 transition-transform", showScreenedOut && "rotate-180")}
+                aria-hidden="true"
+              />
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+
+      {showScreenedOut && message.filteredOut.length > 0 ? (
+        <aside
+          aria-label="Excluded for balance"
+          className="rounded-xl border border-line bg-surface-2/60 px-4 py-2.5 text-[12px] text-fg-muted"
+        >
+          <ul className="flex flex-col gap-1">
+            {message.filteredOut.map((item) => (
+              <li key={item.slug}>
+                <span className="font-medium text-fg">{item.title}</span> — {item.reason}
+              </li>
+            ))}
+          </ul>
+        </aside>
+      ) : null}
+
+      {hasEvening && tab === "evening" && message.eveningPlan ? (
+        <BespokeEveningCard
+          plan={message.eveningPlan}
+          onSelectStop={(slug) => onSelectPick(slug)}
+        />
+      ) : null}
+
+      {message.journeys.length > 0 ? (
+        <section aria-label="Curated experiences" className="flex flex-col gap-3">
+          <p className="eyebrow text-[10px] text-accent-ink dark:text-accent">
+            Curated experiences · one booking each
+          </p>
+          <ul className="grid gap-4 md:grid-cols-2">
+            {message.journeys.map((journey) => (
+              <JourneyCard key={journey.id} journey={journey} />
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      {(!hasEvening || tab === "venues") && message.picks.length > 0 ? (
+        <ul
+          className={cn(
+            "grid gap-4",
+            message.picks.length === 1
+              ? "max-w-md grid-cols-1"
+              : message.picks.length === 2
+                ? "grid-cols-1 sm:grid-cols-2"
+                : "grid-cols-1 sm:grid-cols-2 lg:grid-cols-3",
+          )}
+        >
+          {message.picks.map((pick) => (
+            <PickCard
+              key={pick.slug}
+              pick={pick}
+              onSelect={() => onSelectPick(pick.slug, pick.curation?.track)}
+            />
+          ))}
+        </ul>
+      ) : null}
+
+      {isLatest && !sending && (message.conciergePrompt || message.followUps.length > 0) ? (
+        <div className="flex flex-col gap-2.5 pt-1">
+          {message.conciergePrompt ? (
+            <p className="text-[12.5px] font-light text-fg-muted italic">
+              {message.conciergePrompt}
+            </p>
+          ) : null}
+          {message.followUps.length > 0 ? (
+            <div className="flex flex-wrap gap-2" aria-label="Refine">
+              {message.followUps.map((followUp) => (
+                <button
+                  key={followUp}
+                  type="button"
+                  onClick={() => onFollowUp(followUp)}
+                  className={chip}
+                >
+                  {followUp}
+                </button>
+              ))}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+    </>
+  );
+}
+
+/** Extract the first 2 concise sentences when structured cards sit right beneath the text. */
+function conciseLead(text: string): string {
+  const clean = text.trim();
+  if (clean.length <= 200) return clean;
+  const sentences = clean.match(/[^.!?]+[.!?]+/g);
+  if (!sentences || sentences.length <= 2) return clean;
+  return sentences.slice(0, 2).join(" ").trim();
+}
+
+/** Graceful cover media wrapper that avoids broken browser alt-text boxes when upstream images 404. */
+function SafeCoverImage({
+  src,
+  alt,
+  title,
+  sizes,
+  className,
+}: {
+  readonly src: string | null;
+  readonly alt: string;
+  readonly title: string;
+  readonly sizes: string;
+  readonly className?: string;
+}) {
+  const [broken, setBroken] = useState(false);
+
+  if (!src || broken) {
+    const monogram = title
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((w) => w[0]?.toUpperCase() ?? "")
+      .join("");
+    return (
+      <div
+        aria-label={alt || title}
+        className="flex h-full w-full items-center justify-center bg-gradient-to-br from-surface-2 via-surface to-surface-2"
+      >
+        <span className="font-display text-[20px] tracking-widest text-fg-subtle/70">
+          {monogram || "LV"}
+        </span>
+      </div>
+    );
+  }
+
+  return (
+    <Image
+      src={src}
+      alt={alt}
+      fill
+      sizes={sizes}
+      onError={() => setBroken(true)}
+      className={className}
+    />
+  );
+}
+
+/** Minimal editorial listing card — four clean essentials without walls of redundant text. */
 function PickCard({
   pick,
   onSelect,
@@ -430,6 +578,8 @@ function PickCard({
   readonly onSelect?: () => void;
 }) {
   const curation = pick.curation ?? null;
+  const dbMatch = pick.intelligence?.acousticLabel.match(/~\d+\s*dB/)?.[0] ?? null;
+  const insight = curation?.vipPerks[0] ?? pick.intelligence?.headlineWhy ?? pick.reason;
 
   return (
     <li className="group flex flex-col overflow-hidden rounded-card border border-line bg-surface transition-shadow duration-300 hover:shadow-card">
@@ -438,78 +588,54 @@ function PickCard({
         onClick={onSelect}
         className="flex h-full flex-col focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
       >
-        <div className="relative aspect-[4/3] overflow-hidden bg-surface-2">
-          {pick.coverUrl ? (
-            <Image
-              src={pick.coverUrl}
-              alt={pick.coverAlt}
-              fill
-              sizes="(min-width: 1024px) 240px, (min-width: 640px) 50vw, 100vw"
-              className="object-cover transition-transform duration-700 group-hover:scale-[1.04]"
-            />
-          ) : null}
+        <div className="relative aspect-[16/10] overflow-hidden bg-surface-2">
+          <SafeCoverImage
+            src={pick.coverUrl}
+            alt={pick.coverAlt}
+            title={pick.title}
+            sizes="(min-width: 1024px) 280px, (min-width: 640px) 50vw, 100vw"
+            className="object-cover transition-transform duration-700 group-hover:scale-[1.03]"
+          />
         </div>
 
         <div className="flex flex-1 flex-col gap-2 p-4">
-          {curation ? (
-            <p className="eyebrow text-[10px] text-accent-ink dark:text-accent">
-              {curation.trackLabel}
-            </p>
-          ) : pick.categoryName ? (
-            <p className="eyebrow text-[10px] text-fg-subtle">{pick.categoryName}</p>
-          ) : null}
-          <h2 className="line-clamp-2 font-display text-[18px] leading-snug text-heading">
+          <div className="flex items-center justify-between gap-2">
+            {curation ? (
+              <p className="eyebrow text-[10px] text-accent-ink dark:text-accent">
+                {curation.trackLabel}
+              </p>
+            ) : pick.categoryName ? (
+              <p className="eyebrow text-[10px] text-fg-subtle">{pick.categoryName}</p>
+            ) : (
+              <span />
+            )}
+            {dbMatch ? (
+              <span className="shrink-0 rounded-pill bg-surface-2 px-2 py-0.5 text-[10.5px] font-medium text-fg-muted tabular-nums">
+                {dbMatch}
+              </span>
+            ) : null}
+          </div>
+
+          <h2 className="line-clamp-2 font-display text-[17.5px] leading-snug text-heading">
             {pick.title}
           </h2>
-          <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px] text-fg-muted">
+
+          <p className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[12px] text-fg-muted">
             <span className="inline-flex items-center gap-1">
-              <MapPin className="h-3.5 w-3.5" strokeWidth={1.8} aria-hidden="true" />
+              <MapPin className="h-3 w-3" strokeWidth={1.8} aria-hidden="true" />
               {pick.intelligence?.corridorLabel ?? pick.place}
             </span>
+            <span className="text-fg-subtle">·</span>
             <span className="inline-flex items-center gap-1">
-              <Clock className="h-3.5 w-3.5" strokeWidth={1.8} aria-hidden="true" />
+              <Clock className="h-3 w-3" strokeWidth={1.8} aria-hidden="true" />
               {pick.durationLabel}
             </span>
           </p>
-          {pick.intelligence ? (
-            <p className="inline-flex items-center gap-1.5 text-[11.5px] font-medium text-accent-ink dark:text-accent">
-              <Volume2 className="h-3.5 w-3.5 shrink-0" strokeWidth={1.8} aria-hidden="true" />
-              <span>
-                {pick.intelligence.acousticLabel} · {pick.intelligence.settingLabel}
-              </span>
-            </p>
-          ) : null}
-          {pick.intelligence?.headlineWhy || pick.reason ? (
-            <p className="text-[12.5px] leading-snug font-light text-fg">
-              {pick.intelligence?.headlineWhy ?? pick.reason}
-            </p>
-          ) : null}
 
-          {curation ? (
-            <>
-              <ul aria-label="La Vivenzia perks" className="flex flex-col gap-1">
-                {curation.vipPerks.slice(0, CARD_PERKS).map((perk) => (
-                  <li key={perk} className="flex gap-1.5 text-[12.5px] leading-snug text-fg">
-                    <Check
-                      className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent-ink dark:text-accent"
-                      strokeWidth={2}
-                      aria-hidden="true"
-                    />
-                    {perk}
-                  </li>
-                ))}
-              </ul>
-              <p className="border-l border-line-strong pl-2.5 text-[12px] leading-snug font-light text-fg-muted italic">
-                <span className="sr-only">Curator’s secret: </span>
-                {curation.curatorSecret}
-              </p>
-              {curation.timeSavedLabel ? (
-                <p className="inline-flex items-center gap-1 text-[12px] text-fg-muted">
-                  <Timer className="h-3.5 w-3.5" strokeWidth={1.8} aria-hidden="true" />
-                  {curation.timeSavedLabel}
-                </p>
-              ) : null}
-            </>
+          {insight ? (
+            <p className="line-clamp-2 text-[12.5px] leading-snug font-light text-fg-muted">
+              {insight}
+            </p>
           ) : null}
 
           <div className="mt-auto flex items-center justify-between gap-3 border-t border-line pt-3">
@@ -679,23 +805,22 @@ function BespokeEveningCard({
   return (
     <section
       aria-label="Choreographed two-act evening"
-      className="flex flex-col gap-4 rounded-card border border-accent/45 bg-surface p-5 shadow-card"
+      className="flex flex-col gap-3.5 rounded-card border border-accent/40 bg-surface p-4 shadow-card sm:p-5"
     >
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <p className="eyebrow text-[10px] text-accent-ink dark:text-accent">
-            Choreographed Evening · {plan.corridorLabel} · {plan.acousticArcLabel}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-[11px] font-medium tracking-wider text-accent-ink uppercase dark:text-accent">
+            {plan.corridorLabel} · {plan.acousticArcLabel}
           </p>
-          <h2 className="mt-1 font-display text-[21px] leading-snug text-heading">{plan.title}</h2>
-          <p className="mt-1 max-w-[60ch] text-[13px] leading-relaxed font-light text-fg-muted">
-            {plan.subtitle}
-          </p>
+          <h2 className="mt-0.5 font-display text-[19px] leading-snug text-heading sm:text-[21px]">
+            {plan.title}
+          </h2>
         </div>
 
         <button
           type="button"
           onClick={copyPlanBrief}
-          className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-pill border border-line bg-surface-2 px-3 text-[12px] font-medium text-fg transition-colors hover:border-line-strong"
+          className="inline-flex min-h-8 shrink-0 items-center gap-1.5 rounded-pill border border-line bg-surface-2 px-3 text-[11.5px] font-medium text-fg transition-colors hover:border-line-strong"
         >
           {copied ? (
             <>
@@ -711,67 +836,62 @@ function BespokeEveningCard({
         </button>
       </div>
 
-      <ol className="flex flex-col gap-3">
-        {plan.stops.map((stop) => (
-          <li key={`${stop.order}-${stop.slug}`} className="flex flex-col gap-2">
-            {stop.transferFromPrevLabel ? (
-              <div className="flex items-center gap-2 pl-3 text-[11.5px] font-medium text-fg-muted">
-                <ArrowDown
-                  className="h-3.5 w-3.5 text-accent-ink dark:text-accent"
-                  strokeWidth={1.8}
-                  aria-hidden="true"
-                />
-                <span>Then {stop.transferFromPrevLabel} (same corridor)</span>
+      <ol className="grid grid-cols-1 gap-2.5 md:grid-cols-[1fr_auto_1fr] md:items-stretch">
+        {plan.stops.map((stop, idx) => (
+          <li key={`${stop.order}-${stop.slug}`} className="contents">
+            {idx === 1 && stop.transferFromPrevLabel ? (
+              <div className="flex items-center justify-center gap-1.5 py-0.5 text-[11px] font-medium text-fg-muted md:flex-col md:px-1.5 md:text-center">
+                <ArrowDown className="h-3.5 w-3.5 text-accent-ink md:hidden dark:text-accent" />
+                <ArrowRight className="hidden h-3.5 w-3.5 text-accent-ink md:block dark:text-accent" />
+                <span className="max-w-[14ch] leading-tight">
+                  {stop.transferFromPrevLabel.replace(" · ", "\n")}
+                </span>
               </div>
             ) : null}
 
             <Link
               href={`/experiences/${stop.slug}`}
               onClick={() => onSelectStop(stop.slug)}
-              className="group flex flex-col gap-3 rounded-card border border-line bg-surface-2/40 p-3.5 transition-colors hover:border-line-strong sm:flex-row sm:items-center"
+              className="group flex flex-col justify-between gap-2.5 rounded-xl border border-line bg-surface-2/40 p-3.5 transition-colors hover:border-line-strong"
             >
-              <div className="relative aspect-[4/3] w-full shrink-0 overflow-hidden rounded-lg bg-surface-2 sm:w-28">
-                {stop.coverUrl ? (
-                  <Image
+              <div className="flex items-start gap-3">
+                <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-lg bg-surface-2 sm:h-20 sm:w-20">
+                  <SafeCoverImage
                     src={stop.coverUrl}
                     alt={stop.coverAlt}
-                    fill
-                    sizes="120px"
+                    title={stop.title}
+                    sizes="80px"
                     className="object-cover transition-transform duration-500 group-hover:scale-[1.04]"
                   />
-                ) : null}
-              </div>
-
-              <div className="flex min-w-0 flex-1 flex-col gap-1">
-                <div className="flex flex-wrap items-center gap-2 text-[11px] font-medium text-accent-ink dark:text-accent">
-                  <span className="tabular-nums">
-                    Act {stop.order} · ~{stop.startTimeLabel}
-                  </span>
-                  <span className="text-fg-subtle">·</span>
-                  <span>{stop.roleLabel}</span>
                 </div>
-                <h3 className="font-display text-[17px] leading-snug text-heading group-hover:underline">
-                  {stop.title}
-                </h3>
-                <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-fg-muted">
-                  <span>{stop.acousticLabel}</span>
-                  <span>·</span>
-                  <span>{stop.durationLabel}</span>
-                </p>
-                {stop.privilegeNote ? (
-                  <p className="text-[12px] font-light text-fg-muted italic">
-                    {stop.privilegeNote}
-                  </p>
-                ) : null}
+
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center justify-between gap-2 text-[11px] font-medium text-accent-ink dark:text-accent">
+                    <span className="tabular-nums">
+                      Act {stop.order} · {stop.startTimeLabel}
+                    </span>
+                    <span className="text-fg-muted tabular-nums">
+                      {stop.acousticLabel.match(/~\d+\s*dB/)?.[0] ?? stop.durationLabel}
+                    </span>
+                  </div>
+                  <h3 className="mt-0.5 line-clamp-2 font-display text-[15.5px] leading-snug text-heading group-hover:underline">
+                    {stop.title}
+                  </h3>
+                  {stop.privilegeNote ? (
+                    <p className="mt-1 line-clamp-1 text-[11.5px] font-light text-fg-muted">
+                      {stop.privilegeNote}
+                    </p>
+                  ) : null}
+                </div>
               </div>
 
-              <div className="flex items-center justify-between gap-3 sm:flex-col sm:items-end">
-                <span className="text-[13.5px] font-medium text-heading tabular-nums">
+              <div className="flex items-center justify-between gap-2 border-t border-line/70 pt-2 text-[12px]">
+                <span className="font-medium text-heading tabular-nums">
                   {stop.priceLabel ?? "See listing"}
                 </span>
-                <span className="inline-flex items-center gap-1 text-[12px] text-fg-muted group-hover:text-heading">
-                  View
-                  <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.8} aria-hidden="true" />
+                <span className="inline-flex items-center gap-1 text-fg-muted group-hover:text-heading">
+                  {stop.durationLabel} · View
+                  <ArrowRight className="h-3 w-3" strokeWidth={1.8} aria-hidden="true" />
                 </span>
               </div>
             </Link>
@@ -779,20 +899,20 @@ function BespokeEveningCard({
         ))}
       </ol>
 
-      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-3 text-[12.5px]">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-2.5 text-[12px]">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           {plan.totalPriceLabel ? (
             <span className="font-medium text-heading tabular-nums">{plan.totalPriceLabel}</span>
           ) : null}
           <span className="text-fg-muted tabular-nums">{plan.totalDurationLabel} flow</span>
           {plan.timeSavedLabel ? (
             <span className="inline-flex items-center gap-1 text-fg-muted">
-              <Timer className="h-3.5 w-3.5" strokeWidth={1.8} aria-hidden="true" />
+              <Timer className="h-3 w-3" strokeWidth={1.8} aria-hidden="true" />
               {plan.timeSavedLabel}
             </span>
           ) : null}
         </div>
-        <span className="text-[11.5px] text-fg-subtle">{plan.partyLabel}</span>
+        <span className="text-[11px] text-fg-subtle">{plan.partyLabel}</span>
       </div>
     </section>
   );
