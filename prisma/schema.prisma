@@ -41,14 +41,14 @@ model User {
 
   /// Self-service profile (FR-04). Every field optional: an account is usable
   /// the moment the email is verified, and nothing here gates a booking.
-  fullName  String? @map("full_name")
-  phone     String? @map("phone")
-  avatarUrl String? @map("avatar_url")
-  bio       String? @map("bio")
+  fullName    String? @map("full_name")
+  phone       String? @map("phone")
+  avatarUrl   String? @map("avatar_url")
+  bio         String? @map("bio")
   /// Traveller taste — dietary needs, preferred vibes, home micro-clusters.
   /// JSON because it is a bag of tags the traveller curates, not relational
   /// business data; its shape is enforced by src/modules/user-profile.
-  preferences Json? @default("{}") @map("preferences")
+  preferences Json?   @default("{}") @map("preferences")
 
   createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
@@ -59,6 +59,7 @@ model User {
   roles         UserRole[]
   auditLogs     AuditLog[]
   notifications Notification[]
+  eveningPlans  EveningPlan[]
   /// Present only once the user completes host onboarding.
   host          Host?
 
@@ -440,13 +441,13 @@ model Experience {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  host     Host              @relation(fields: [hostId], references: [id], onDelete: Cascade)
-  category Category?         @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  host      Host                 @relation(fields: [hostId], references: [id], onDelete: Cascade)
+  category  Category?            @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   media     ExperienceMedia[]
   slots     ExperienceSlot[]
   embedding ExperienceEmbedding?
   /// See the note on Host.reviewer.
-  reviewer User?             @relation("ExperienceReviewer", fields: [reviewedBy], references: [id], onDelete: SetNull)
+  reviewer  User?                @relation("ExperienceReviewer", fields: [reviewedBy], references: [id], onDelete: SetNull)
 
   /// The host dashboard lists a host's own experiences newest-first, and
   /// operations lists everything awaiting review. Both are covered here.
@@ -626,21 +627,59 @@ model Notification {
 }
 
 // ---------------------------------------------------------------------------
+// Shareable Evening Plans (LA-23)
+// ---------------------------------------------------------------------------
+
+/// A shareable, server-recomputed evening itinerary persisted for co-planning.
+model EveningPlan {
+  id          String   @id @default(uuid()) @db.Uuid
+  shareCode   String   @unique @map("share_code")
+  userId      String?  @map("user_id") @db.Uuid
+  title       String
+  preferences Json
+  stopSlugs   String[] @map("stop_slugs")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user      User?                 @relation(fields: [userId], references: [id], onDelete: SetNull)
+  reactions EveningPlanReaction[]
+
+  @@index([userId])
+  @@map("evening_plans")
+}
+
+/// A co-planner reaction on a shared evening plan (`approved` or `swap_suggested`).
+model EveningPlanReaction {
+  id        String   @id @default(uuid()) @db.Uuid
+  planId    String   @map("plan_id") @db.Uuid
+  voterName String   @map("voter_name")
+  reaction  String
+  note      String?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  plan EveningPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
+
+  @@index([planId])
+  @@map("evening_plan_reactions")
+}
+
+// ---------------------------------------------------------------------------
 // AI Vector Embeddings & Closed-Loop Learning Telemetry (ADR-0007)
 // ---------------------------------------------------------------------------
 
 /// Precomputed 768-dimensional semantic embedding (`gemini-embedding-001`) and
 /// inferred sensory tags for a published experience, indexed with pgvector HNSW.
 model ExperienceEmbedding {
-  experienceId String @id @map("experience_id") @db.Uuid
+  experienceId String                     @id @map("experience_id") @db.Uuid
   model        String
-  contentHash  String @map("content_hash")
+  contentHash  String                     @map("content_hash")
   embedding    Unsupported("vector(768)")
-  sensoryTags  Json?  @map("sensory_tags")
-  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  sensoryTags  Json?                      @map("sensory_tags")
+  updatedAt    DateTime                   @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   experience Experience @relation(fields: [experienceId], references: [id], onDelete: Cascade)
 
+  @@index([embedding], map: "experience_embeddings_hnsw_idx")
   @@map("experience_embeddings")
 }
 

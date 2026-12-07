@@ -59,6 +59,8 @@ import { createDiscoveryRepository } from "@/adapters/persistence/prisma/discove
 import { createTasteGenomeAccountRepository } from "@/adapters/persistence/prisma/taste-genome-repositories";
 import { createNotificationRepository } from "@/adapters/persistence/prisma/notification-repositories";
 import { NotificationService } from "@/modules/notifications/service";
+import { createPlanRepository } from "@/adapters/persistence/prisma/plan-repositories";
+import { PlanService } from "@/modules/plans/service";
 
 /**
  * Composition root.
@@ -544,6 +546,16 @@ export function getNotificationService(): NotificationService {
     repository: createNotificationRepository(prisma),
   });
   return notificationService;
+}
+
+let planService: PlanService | undefined;
+
+/** Shareable evening plans persistence and co-planning service (LA-23). */
+export function getPlanService(): PlanService {
+  planService ??= new PlanService({
+    repository: createPlanRepository(prisma),
+  });
+  return planService;
 }
 
 export { env };
