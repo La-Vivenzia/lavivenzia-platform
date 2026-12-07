@@ -210,11 +210,24 @@ describe("scheduling primitives", () => {
   it("rounds transfers up to five minutes and switches to a ride when far", () => {
     const near = transferBetween(
       catalogue.get("smaaash-vr-twilight-bowling-amanora")!,
-      catalogue.get("mystery-rooms-escape-challenge-amanora")!,
+      catalogue.get("the-beer-cafe-global-taps-amanora")!,
     );
     expect(near.mode).toBe("walk");
     expect(near.minutes % 5).toBe(0);
     expect(near.minutes).toBeGreaterThanOrEqual(ITINERARY_RULES.walkSettleMinutes);
+
+    const vimanWalk = transferBetween(
+      catalogue.get("mystery-rooms-escape-challenge-viman-nagar")!,
+      catalogue.get("shizusan-dimsum-sushi-tasting-phoenix-marketcity")!,
+    );
+    expect(vimanWalk.mode).toBe("walk");
+    expect(vimanWalk.distanceMetres).toBeLessThan(500);
+
+    const crossCorridor = transferBetween(
+      catalogue.get("mystery-rooms-escape-challenge-viman-nagar")!,
+      catalogue.get("smaaash-vr-twilight-bowling-amanora")!,
+    );
+    expect(crossCorridor.mode).toBe("ride");
 
     const far: PilotExperienceInput = {
       ...catalogue.get("smaaash-vr-twilight-bowling-amanora")!,
