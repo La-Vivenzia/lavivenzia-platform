@@ -68,12 +68,12 @@ const nextConfig: NextConfig = {
 
   async redirects() {
     return [
-      // Canonical domain normalization: unconditionally redirect apex lavivenzia.com to www.lavivenzia.com
-      // to unify cookies, sessions, local storage, and edge caching.
+      // Canonical domain normalization: unconditionally redirect www.lavivenzia.com to apex lavivenzia.com
+      // so cookies (__Host-lv_session), APP_URL, sitemaps, and edge caching share one origin.
       {
         source: "/:path*",
-        has: [{ type: "host", value: "lavivenzia.com" }],
-        destination: "https://www.lavivenzia.com/:path*",
+        has: [{ type: "host", value: "www.lavivenzia.com" }],
+        destination: "https://lavivenzia.com/:path*",
         permanent: true,
       },
 
