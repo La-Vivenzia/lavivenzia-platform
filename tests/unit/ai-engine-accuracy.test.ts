@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { PILOT_EXPERIENCES } from "@/data/pune-pilot";
 import { createPilotDiscoveryRepository } from "@/adapters/persistence/prisma/pilot-discovery-fallback";
 import { DiscoveryService } from "@/modules/discovery/service";
 import {
@@ -102,93 +103,102 @@ describe("Golden VivenIQ Accuracy Benchmark (20 scenarios over live Pune Pilot C
       id: "hinglish-beer-no-club",
       message: "mujhe beer pini hai par club aur loud dj mat rakhna",
       expectedAnySlugs: [
-        "effingut-brewhouse-craft-tasting-seasons",
-        "the-beer-cafe-global-taps-amanora",
-        "toit-brewery-craft-beer-tasting-kalyani-viman",
+        "effingut-brewhouse-craft-tasting-koregaon-park",
+        "toit-brewery-craft-tasting-kalyani-nagar",
+        "elephant-and-co-alfresco-kalyani-nagar",
       ],
-      forbiddenSlugs: [
-        "agent-jacks-interactive-bidding-bar",
-        "pottery-and-clay-wheel-workshop-magarpatta",
-      ],
+      forbiddenSlugs: ["smaaash-vr-bowling-amanora", "timezone-arcade-bowling-phoenix-marketcity"],
     },
     {
       id: "hinglish-quiet-partner-evening",
-      message: "sukoon wali peaceful evening chahiye sunset ya serene garden walk type",
+      message: "sukoon wali peaceful evening chahiye serene tea courtyard ya garden brunch type",
       expectedAnySlugs: [
-        "amanora-lake-sunset-walk-and-mindfulness",
-        "the-flour-works-european-garden-brunch",
-        "o2-spa-aromatherapy-and-reflexology-seasons",
+        "bai-mu-dan-tea-house-koregaon-park",
+        "the-flour-works-garden-brunch-kalyani-nagar",
+        "conrad-spa-wellness-ritual-koregaon-park",
+        "tattva-spa-aromatherapy-novotel-viman-nagar",
       ],
-      forbiddenSlugs: ["agent-jacks-interactive-bidding-bar", "timezone-laser-tag-seasons-mall"],
+      forbiddenSlugs: ["smaaash-vr-bowling-amanora", "timezone-arcade-bowling-phoenix-marketcity"],
     },
     {
-      id: "budget-under-1000-coffee-walk",
-      message: "kuch calm under 1000 coffee ya sunset walk type batao",
+      id: "budget-under-1000-coffee-tea",
+      message: "kuch calm under 1000 specialty pour-over coffee ya tea house batao",
       expectedAnySlugs: [
-        "third-wave-coffee-artisan-roastery-amanora",
-        "amanora-lake-sunset-walk-and-mindfulness",
+        "blue-tokai-pour-over-koregaon-park",
+        "bai-mu-dan-tea-house-koregaon-park",
+      ],
+      forbiddenSlugs: [
+        "conrad-spa-wellness-ritual-koregaon-park",
+        "tattva-spa-aromatherapy-novotel-viman-nagar",
       ],
       maxAllowedPriceMinor: 100_000,
     },
     {
       id: "viman-kalyani-cluster-beer",
       message: "craft beer tasting near Viman Nagar or Kalyani Nagar",
-      expectedAnySlugs: ["toit-brewery-craft-beer-tasting-kalyani-viman"],
+      expectedAnySlugs: ["toit-brewery-craft-tasting-kalyani-nagar"],
     },
     {
-      id: "creative-hands-on-workshop",
-      message: "want something tactile and creative like pottery wheel craft workshop",
-      expectedAnySlugs: ["pottery-and-clay-wheel-workshop-magarpatta"],
+      id: "brazilian-churrasco-grill",
+      message: "want fire-roasted Brazilian churrasco grill and steakhouse dinner",
+      expectedAnySlugs: ["boteco-churrasco-grill-koregaon-park"],
     },
     {
       id: "spa-stress-relief",
-      message: "feeling exhausted, need a quiet massage or relaxing wellness session",
-      expectedAnySlugs: ["o2-spa-aromatherapy-and-reflexology-seasons"],
+      message: "feeling exhausted, need a quiet massage or relaxing wellness spa session",
+      expectedAnySlugs: [
+        "conrad-spa-wellness-ritual-koregaon-park",
+        "tattva-spa-aromatherapy-novotel-viman-nagar",
+      ],
     },
     {
       id: "party-six-friends-fun",
       message: "bowling and VR arcade games for 6 friends",
       expectedAnySlugs: [
-        "smaaash-vr-twilight-bowling-amanora",
-        "mystery-rooms-escape-challenge-amanora",
-        "timezone-laser-tag-seasons-mall",
+        "smaaash-vr-bowling-amanora",
+        "mystery-rooms-escape-challenge-viman-nagar",
+        "timezone-arcade-bowling-phoenix-marketcity",
       ],
       requiredPartySize: 6,
     },
     {
       id: "rooftop-cocktails-date",
       message: "open air rooftop cocktails at night, no arcade gaming",
-      expectedAnySlugs: ["spice-factory-rooftop-cocktails-hadapsar"],
-      forbiddenSlugs: ["smaaash-vr-twilight-bowling-amanora", "timezone-laser-tag-seasons-mall"],
+      expectedAnySlugs: [
+        "spice-factory-rooftop-kharadi",
+        "aasmana-rooftop-lounge-ritz-carlton-pune",
+      ],
+      forbiddenSlugs: ["smaaash-vr-bowling-amanora", "timezone-arcade-bowling-phoenix-marketcity"],
     },
     {
       id: "asian-dimsum-sushi",
       message: "dimsum and sushi tasting in Phoenix Marketcity",
-      expectedAnySlugs: ["shizusan-dimsum-sushi-tasting-phoenix-marketcity"],
+      expectedAnySlugs: ["shizusan-dimsum-sushi-phoenix-marketcity"],
     },
     {
       id: "morning-sourdough-brunch",
       message: "european garden brunch and sourdough pastries",
-      expectedAnySlugs: ["the-flour-works-european-garden-brunch"],
+      expectedAnySlugs: ["the-flour-works-garden-brunch-kalyani-nagar"],
     },
     {
       id: "no-alcohol-dining",
       message: "dinner place for 2 without alcohol or beer bars",
       forbiddenSlugs: [
-        "effingut-brewhouse-craft-tasting-seasons",
-        "the-beer-cafe-global-taps-amanora",
-        "agent-jacks-interactive-bidding-bar",
-        "toit-brewery-craft-beer-tasting-kalyani-viman",
-        "spice-factory-rooftop-cocktails-hadapsar",
+        "effingut-brewhouse-craft-tasting-koregaon-park",
+        "toit-brewery-craft-tasting-kalyani-nagar",
+        "cobbler-and-crew-craft-cocktails-kalyani-nagar",
+        "elephant-and-co-alfresco-kalyani-nagar",
+        "spice-factory-rooftop-kharadi",
+        "aasmana-rooftop-lounge-ritz-carlton-pune",
       ],
     },
     {
       id: "multiturn-carryover",
       message: "keep it for 4 people under 1500",
-      history: ["looking for specialty coffee or ramen in Hadapsar"],
+      history: ["looking for specialty coffee or Korean ramen and bingsu"],
       expectedAnySlugs: [
-        "third-wave-coffee-artisan-roastery-amanora",
-        "cafe-peter-korean-bingsu-and-ramen-hadapsar",
+        "blue-tokai-pour-over-koregaon-park",
+        "cafe-peter-ramen-bingsu-magarpatta",
       ],
       requiredPartySize: 4,
       maxAllowedPriceMinor: 150_000,
@@ -299,7 +309,7 @@ describe("PGVector codec, unmigrated Postgres fallback & asymmetric embedding ca
           const lower = text.toLowerCase();
           if (
             lower.includes("candlelit acoustic talk") ||
-            lower.includes("third wave coffee") ||
+            lower.includes("blue tokai") ||
             lower.includes("whisper quiet specialty coffee")
           ) {
             return { values: [0.98, 0.14, 0], model: "gemini-embedding-001@768" };
@@ -345,7 +355,7 @@ describe("PGVector codec, unmigrated Postgres fallback & asymmetric embedding ca
 
     const first = await service.respond({ message: "candlelit acoustic talk place" });
     expect(first.picks.length).toBeGreaterThan(0);
-    expect(first.picks[0]!.slug).toBe("third-wave-coffee-artisan-roastery-amanora");
+    expect(first.picks[0]!.slug).toBe("blue-tokai-pour-over-koregaon-park");
 
     const docCallsAfterFirst = calls.filter((c) => c.taskType === "RETRIEVAL_DOCUMENT").length;
     const queryCallsAfterFirst = calls.filter((c) => c.taskType === "RETRIEVAL_QUERY").length;
@@ -360,10 +370,25 @@ describe("PGVector codec, unmigrated Postgres fallback & asymmetric embedding ca
 });
 
 describe("Phase 2 Evening Choreographer, Corridor Integrity & Pick Intelligence", () => {
+  // Test-only priced discovery wrapper so two-stop evening economics can be tested
+  // while unverified production pilot listings keep basePriceMinor: null.
+  const withTestFixturePrices = <
+    T extends { readonly slug: string; readonly basePriceMinor: number | null },
+  >(
+    item: T,
+    idx: number,
+  ): T => ({
+    ...item,
+    basePriceMinor: item.basePriceMinor ?? 60_000 + idx * 10_000,
+  });
+
   const service = new VivenIQService({
     discovery: {
-      browse: (filters) => pilotDiscovery.browse(filters),
-      featured: (limit) => pilotDiscovery.featured(limit),
+      browse: async (filters) => {
+        const res = await pilotDiscovery.browse(filters);
+        return { ...res, items: res.items.map(withTestFixturePrices) };
+      },
+      featured: async (limit) => (await pilotDiscovery.featured(limit)).map(withTestFixturePrices),
       categories: async () =>
         CATEGORY_DEFINITIONS.map((c, idx) => ({
           id: c.key,
@@ -378,6 +403,22 @@ describe("Phase 2 Evening Choreographer, Corridor Integrity & Pick Intelligence"
     semantic: new InMemorySemanticIndex(null),
   });
 
+  it("omits combined two-stop spend estimates when anchor venues are unpriced in production", async () => {
+    const unpricedService = new VivenIQService({
+      discovery: {
+        browse: (filters) => pilotDiscovery.browse(filters),
+        featured: (limit) => pilotDiscovery.featured(limit),
+        categories: async () => [],
+      },
+      semantic: new InMemorySemanticIndex(null),
+    });
+    const result = await unpricedService.respond({
+      message: "mujhe beer pini hai, club aur loud dj mat rakhna",
+    });
+    expect(result.picks.length).toBeGreaterThan(0);
+    expect(result.eveningPlan).toBeUndefined();
+  });
+
   it("choreographs a single-corridor two-act evening, surfaces blocked venues, and enriches card intelligence", async () => {
     const result = await service.respond({
       message: "mujhe beer pini hai, club aur loud dj mat rakhna",
@@ -388,7 +429,7 @@ describe("Phase 2 Evening Choreographer, Corridor Integrity & Pick Intelligence"
       },
     });
 
-    expect(result.picks[0]?.slug).toBe("toit-brewery-craft-beer-tasting-kalyani-viman");
+    expect(result.picks[0]?.slug).toBe("toit-brewery-craft-tasting-kalyani-nagar");
     expect(result.picks[0]?.intelligence?.acousticLabel).toContain("dB");
     expect(result.picks[0]?.intelligence?.corridorLabel).toContain("Viman Nagar");
     expect(result.picks[0]?.intelligence?.headlineWhy).not.toContain('Matches "beer"');
@@ -396,45 +437,50 @@ describe("Phase 2 Evening Choreographer, Corridor Integrity & Pick Intelligence"
     // Dynamic two-act flow anchored in the same Viman-Kalyani corridor (never jumping 10km mid-evening).
     expect(result.eveningPlan).toBeDefined();
     expect(result.eveningPlan?.stops).toHaveLength(2);
-    expect(result.eveningPlan?.stops[0]?.slug).toBe(
-      "toit-brewery-craft-beer-tasting-kalyani-viman",
-    );
-    expect(result.eveningPlan?.stops[1]?.slug).toBe(
-      "shizusan-dimsum-sushi-tasting-phoenix-marketcity",
-    );
+    expect(result.eveningPlan?.stops[0]?.slug).toBe("toit-brewery-craft-tasting-kalyani-nagar");
+    expect([
+      "the-flour-works-garden-brunch-kalyani-nagar",
+      "shizusan-dimsum-sushi-phoenix-marketcity",
+    ]).toContain(result.eveningPlan?.stops[1]?.slug);
     expect(result.eveningPlan?.stops[1]?.transferFromPrevLabel).toMatch(/km|m/);
     expect(result.eveningPlan?.totalPriceLabel).toContain("per person");
 
-    // Screened-out transparency receipt proves loud nightlife was blocked while chill alfresco pubs stay eligible.
-    expect(result.filteredOut?.some((f) => f.slug === "agent-jacks-interactive-bidding-bar")).toBe(
-      true,
-    );
-    expect(result.filteredOut?.some((f) => f.slug === "the-beer-cafe-global-taps-amanora")).toBe(
-      false,
-    );
+    // Safety check: no high-octane nightlife venue appears in picks, and Toit is never screened out.
+    const bySlug = new Map(PILOT_EXPERIENCES.map((item) => [item.slug, item]));
+    for (const pick of result.picks) {
+      expect(bySlug.get(pick.slug)?.curation.curationTrack).not.toBe("HIGH_OCTANE_NIGHTLIFE");
+    }
+    expect(
+      (result.filteredOut ?? []).some((f) => f.slug === "toit-brewery-craft-tasting-kalyani-nagar"),
+    ).toBe(false);
     expect(result.conciergePrompt).toContain("party size");
   });
 
   it("never sends a casual beer patron into a massage parlor for Act 2 — pairs calm garden dining instead", async () => {
     const result = await service.respond({
-      message: "beer pini hai Seasons Hadapsar mein, loud dj mat rakhna",
+      message: "craft beer brewery pini hai, loud dj mat rakhna",
       preferences: {
         dietary: [],
         vibes: ["sunset_retreats"],
-        clusters: ["hadapsar"],
+        clusters: ["kalyani_nagar"],
       },
     });
 
     expect(result.eveningPlan?.stops).toHaveLength(2);
-    expect(result.eveningPlan?.stops[1]?.slug).not.toBe(
-      "o2-spa-aromatherapy-and-reflexology-seasons",
-    );
     expect([
-      "the-flour-works-european-garden-brunch",
-      "cafe-peter-korean-bingsu-and-ramen-hadapsar",
-      "cinepolis-vip-luxury-cinema-seasons",
-      "absolute-barbecues-wish-grill-seasons",
-    ]).toContain(result.eveningPlan?.stops[1]?.slug);
+      "toit-brewery-craft-tasting-kalyani-nagar",
+      "elephant-and-co-alfresco-kalyani-nagar",
+      "effingut-brewhouse-craft-tasting-koregaon-park",
+    ]).toContain(result.eveningPlan?.stops[0]?.slug);
+    expect(result.eveningPlan?.stops[1]?.slug).not.toBe("conrad-spa-wellness-ritual-koregaon-park");
+    expect(result.eveningPlan?.stops[1]?.slug).not.toBe(
+      "tattva-spa-aromatherapy-novotel-viman-nagar",
+    );
+    const bySlug = new Map(PILOT_EXPERIENCES.map((item) => [item.slug, item]));
+    const act2Track = bySlug.get(result.eveningPlan!.stops[1]!.slug)?.curation.curationTrack;
+    expect(act2Track).toBeDefined();
+    expect(act2Track).not.toBe("MINDFUL_WELLNESS");
+    expect(act2Track).not.toBe("HIGH_OCTANE_NIGHTLIFE");
   });
 
   it("scales composed evening economics cleanly using verified party quotes", async () => {

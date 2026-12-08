@@ -204,9 +204,7 @@ describe("createPilotDiscoveryRepository", () => {
 
   it("matches keywords case-insensitively and pages the result", async () => {
     const search = await repository.listExperiences({ search: "BOWLING", page: 1, pageSize: 20 });
-    expect(search.items.some((item) => item.slug === "smaaash-vr-twilight-bowling-amanora")).toBe(
-      true,
-    );
+    expect(search.items.some((item) => item.slug === "smaaash-vr-bowling-amanora")).toBe(true);
 
     const firstPage = await repository.listExperiences({ page: 1, pageSize: 4 });
     expect(firstPage.items).toHaveLength(4);

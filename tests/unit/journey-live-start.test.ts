@@ -31,12 +31,12 @@ const journey = findJourney("starlit-romance")!;
 
 async function issuePass(holderName = "Aanya"): Promise<JourneyPass> {
   const live = new Map<string, JourneyListing>(
-    journey.chapters.map((chapter) => [
+    journey.chapters.map((chapter, index) => [
       chapter.experienceSlug,
       {
         slug: chapter.experienceSlug,
         title: chapter.experienceTitle,
-        basePriceMinor: chapter.priceMinor,
+        basePriceMinor: chapter.priceMinor ?? 135_000 + index * 14_900,
         currency: "INR",
         pricingUnit: "PER_PERSON",
         minGuests: 1,

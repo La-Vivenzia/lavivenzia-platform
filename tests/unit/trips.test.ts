@@ -97,9 +97,9 @@ describe("curated trips — definitions", () => {
       ],
       "east-pune-nightlife-sprint": [
         "Amanora Luxury Suite",
-        catalogue.get("smaaash-vr-twilight-bowling-amanora")!.title,
-        catalogue.get("spice-factory-rooftop-cocktails-hadapsar")!.title,
-        catalogue.get("effingut-brewhouse-craft-tasting-seasons")!.title,
+        catalogue.get("mystery-rooms-escape-challenge-viman-nagar")!.title,
+        "East Pune Rooftop Grill & Cocktails",
+        "Kalyani Nagar Brewhouse Flight & Lunch",
       ],
       "pawna-stargazing-glamping": [
         "Luxury Dome Glamping",
@@ -143,30 +143,40 @@ describe("curated trips — definitions", () => {
     const listingMax = Math.min(
       ...sprint.days
         .flatMap((plan) => plan.lines)
+        .filter((line) => line.experienceSlug !== null)
         .map((line) => catalogue.get(line.experienceSlug!)!.maxGuests),
     );
     expect(sprint.maxPartySize).toBe(Math.min(TRIP_PARTY_MAX, listingMax));
   });
 
   it("refuses a trip that names a listing missing from the catalogue", () => {
-    const withoutSmaaash: PilotExperienceInput[] = PILOT_EXPERIENCES.filter(
-      (listing) => listing.slug !== "smaaash-vr-twilight-bowling-amanora",
+    const withoutMysteryRooms: PilotExperienceInput[] = PILOT_EXPERIENCES.filter(
+      (listing) => listing.slug !== "mystery-rooms-escape-challenge-viman-nagar",
     );
-    expect(() => resolveTrips(withoutSmaaash)).toThrow(TripDefinitionError);
+    expect(() => resolveTrips(withoutMysteryRooms)).toThrow(TripDefinitionError);
   });
 
   it("refuses a group-priced listing it cannot sum per person", () => {
     const grouped = PILOT_EXPERIENCES.map((listing) =>
-      listing.slug === "effingut-brewhouse-craft-tasting-seasons"
+      listing.slug === "mystery-rooms-escape-challenge-viman-nagar"
         ? { ...listing, pricingUnit: "PER_GROUP" as const }
         : listing,
     );
     expect(() => resolveTrips(grouped)).toThrow(/not priced per person/);
   });
 
+  it("refuses a listing line whose catalogue price is null", () => {
+    const unpriced = PILOT_EXPERIENCES.map((listing) =>
+      listing.slug === "mystery-rooms-escape-challenge-viman-nagar"
+        ? { ...listing, basePriceMinor: null }
+        : listing,
+    );
+    expect(() => resolveTrips(unpriced)).toThrow(/verified fixed price/);
+  });
+
   it("refuses a listing whose new duration would overlap the next line", () => {
     const longer = PILOT_EXPERIENCES.map((listing) =>
-      listing.slug === "smaaash-vr-twilight-bowling-amanora"
+      listing.slug === "mystery-rooms-escape-challenge-viman-nagar"
         ? { ...listing, durationMinutes: 6 * 60 }
         : listing,
     );

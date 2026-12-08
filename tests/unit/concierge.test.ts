@@ -36,14 +36,54 @@ function listing(overrides: Partial<PilotExperienceInput>): PilotExperienceInput
   return { ...PILOT_EXPERIENCES[0]!, ...overrides };
 }
 
-describe("the Indimex pilot listing", () => {
-  const indimex = PILOT_EXPERIENCES.find((item) => item.slug === "indimex-urban-lounge-seasons");
+/**
+ * Test-only priced fixture catalogue used purely to exercise concierge budget
+ * filtering, party math, and hotspot ranking while unverified production pilot
+ * listings remain null-priced. Never exported or used in production code.
+ */
+const TEST_CONCIERGE_PRICES_MINOR: Readonly<Record<string, number>> = {
+  "blue-tokai-pour-over-koregaon-park": 45_000,
+  "bai-mu-dan-tea-house-koregaon-park": 48_000,
+  "cafe-peter-ramen-bingsu-magarpatta": 55_000,
+  "timezone-arcade-bowling-phoenix-marketcity": 85_000,
+  "smaaash-vr-bowling-amanora": 95_000,
+  "the-flour-works-garden-brunch-kalyani-nagar": 110_000,
+  "spice-factory-rooftop-kharadi": 135_000,
+  "elephant-and-co-alfresco-kalyani-nagar": 49_900,
+  "toit-brewery-craft-tasting-kalyani-nagar": 145_000,
+  "effingut-brewhouse-craft-tasting-koregaon-park": 149_900,
+  "cobbler-and-crew-craft-cocktails-kalyani-nagar": 160_000,
+  "boteco-churrasco-grill-koregaon-park": 175_000,
+  "aasmana-rooftop-lounge-ritz-carlton-pune": 220_000,
+  "hyatt-regency-pune-14-brunch-viman-nagar": 275_000,
+  "shizusan-dimsum-sushi-phoenix-marketcity": 180_000,
+  "malaka-spice-courtyard-koregaon-park": 200_000,
+};
 
-  it("is a ₹499-a-head Seasons Mall gastropub", () => {
-    expect(indimex).toBeDefined();
-    expect(indimex!.basePriceMinor).toBe(49900);
-    expect(indimex!.pricingUnit).toBe("PER_PERSON");
-    expect(indimex!.addressLine).toContain("Seasons Mall");
+const PRICED_FIXTURE_CATALOGUE: readonly PilotExperienceInput[] = PILOT_EXPERIENCES.map((item) => ({
+  ...item,
+  basePriceMinor: item.basePriceMinor ?? TEST_CONCIERGE_PRICES_MINOR[item.slug] ?? 100_000,
+}));
+
+describe("the Week 1 verified pilot pricing slate", () => {
+  const mysteryRooms = PILOT_EXPERIENCES.find(
+    (item) => item.slug === "mystery-rooms-escape-challenge-viman-nagar",
+  );
+
+  it("keeps Mystery Rooms Viman Nagar at ₹900/person and leaves unverified venues null", () => {
+    expect(mysteryRooms).toBeDefined();
+    expect(mysteryRooms!.basePriceMinor).toBe(90_000);
+    expect(mysteryRooms!.pricingUnit).toBe("PER_PERSON");
+    expect(mysteryRooms!.addressLine).toContain("Viman Nagar");
+
+    const pricedSlugs = PILOT_EXPERIENCES.filter((item) => item.basePriceMinor !== null).map(
+      (item) => item.slug,
+    );
+    expect(pricedSlugs.sort()).toEqual([
+      "conrad-spa-wellness-ritual-koregaon-park",
+      "mystery-rooms-escape-challenge-viman-nagar",
+      "tattva-spa-aromatherapy-novotel-viman-nagar",
+    ]);
   });
 
   it("keeps every pilot slug unique", () => {
@@ -169,12 +209,24 @@ describe("budget filtering — the traveller's own number", () => {
     expect(formatBudget(null)).toBe("Flexible");
   });
 
+  it("skips unpriced (basePriceMinor: null) venues on the real pilot catalogue", () => {
+    const { matches } = findVibeMatches(
+      { hotspot: "amanora", craving: "arcade", partySize: 2, budget: null, limit: 10 },
+      PILOT_EXPERIENCES,
+    );
+    for (const match of matches) {
+      const source = PILOT_EXPERIENCES.find((item) => item.slug === match.slug)!;
+      expect(source.basePriceMinor).not.toBeNull();
+    }
+    expect(matches.map((match) => match.slug)).not.toContain("smaaash-vr-bowling-amanora");
+  });
+
   it("never returns a match above the per-head budget", () => {
     for (const craving of ["beer", "coffee", "arcade", "dining", "spa", "rooftop"]) {
       for (const partySize of [1, 2, 4]) {
         const { matches } = findVibeMatches(
           { hotspot: "seasons", craving, partySize, budget: each(600), limit: 10 },
-          PILOT_EXPERIENCES,
+          PRICED_FIXTURE_CATALOGUE,
         );
         for (const match of matches) expect(match.perPersonMinor).toBeLessThanOrEqual(60_000);
       }
@@ -182,100 +234,133 @@ describe("budget filtering — the traveller's own number", () => {
   });
 
   it("never returns a match above a total budget", () => {
-    const { matches } = findVibeMatches({
-      hotspot: "seasons",
-      craving: "dining",
-      partySize: 4,
-      budget: total(4_000),
-      limit: 10,
-    });
+    const { matches } = findVibeMatches(
+      {
+        hotspot: "seasons",
+        craving: "dining",
+        partySize: 4,
+        budget: total(4_000),
+        limit: 10,
+      },
+      PRICED_FIXTURE_CATALOGUE,
+    );
     for (const match of matches) expect(match.totalMinor).toBeLessThanOrEqual(400_000);
   });
 
   it("counts every Viman Nagar listing as within the Viman Nagar hotspot", () => {
-    const { matches } = findVibeMatches({
-      hotspot: "viman_nagar",
-      craving: "dining",
-      partySize: 2,
-      budget: null,
-      limit: 10,
-    });
-    const within = new Set(matches.filter((m) => m.withinHotspot).map((m) => m.slug));
-    for (const slug of [
-      "hyatt-regency-brunch-wellness-viman-nagar",
-      "shizusan-dimsum-sushi-tasting-phoenix-marketcity",
-    ]) {
-      expect(within, slug).toContain(slug);
-    }
+    const { matches } = findVibeMatches(
+      {
+        hotspot: "viman_nagar",
+        craving: "dining",
+        partySize: 2,
+        budget: null,
+        limit: 10,
+      },
+      PRICED_FIXTURE_CATALOGUE,
+    );
+    const withinDining = new Set(matches.filter((m) => m.withinHotspot).map((m) => m.slug));
+    expect(withinDining).toContain("hyatt-regency-pune-14-brunch-viman-nagar");
 
-    const beer = findVibeMatches({
-      hotspot: "viman_nagar",
-      craving: "beer",
-      partySize: 2,
-      budget: null,
-      limit: 10,
-    });
-    expect(beer.matches[0]).toMatchObject({
-      slug: "toit-brewery-craft-beer-tasting-kalyani-viman",
-      withinHotspot: true,
-    });
+    const sushi = findVibeMatches(
+      {
+        hotspot: "viman_nagar",
+        craving: "sushi",
+        partySize: 2,
+        budget: null,
+        limit: 10,
+      },
+      PRICED_FIXTURE_CATALOGUE,
+    );
+    expect(sushi.matches).toContainEqual(
+      expect.objectContaining({
+        slug: "shizusan-dimsum-sushi-phoenix-marketcity",
+        withinHotspot: true,
+      }),
+    );
+
+    const beer = findVibeMatches(
+      {
+        hotspot: "viman_nagar",
+        craving: "beer",
+        partySize: 2,
+        budget: null,
+        limit: 10,
+      },
+      PRICED_FIXTURE_CATALOGUE,
+    );
+    expect(beer.matches[0]?.slug).toBe("toit-brewery-craft-tasting-kalyani-nagar");
   });
 
   it("excludes Effingut (₹1,499) at ₹500 each but keeps it when flexible", () => {
-    const capped = findVibeMatches({
-      hotspot: "seasons",
-      craving: "beer",
-      partySize: 2,
-      budget: each(500),
-      limit: 10,
-    });
-    const flexible = findVibeMatches({
-      hotspot: "seasons",
-      craving: "beer",
-      partySize: 2,
-      budget: null,
-      limit: 10,
-    });
+    const capped = findVibeMatches(
+      {
+        hotspot: "seasons",
+        craving: "beer",
+        partySize: 2,
+        budget: each(500),
+        limit: 10,
+      },
+      PRICED_FIXTURE_CATALOGUE,
+    );
+    const flexible = findVibeMatches(
+      {
+        hotspot: "seasons",
+        craving: "beer",
+        partySize: 2,
+        budget: null,
+        limit: 10,
+      },
+      PRICED_FIXTURE_CATALOGUE,
+    );
 
-    const effingut = "effingut-brewhouse-craft-tasting-seasons";
+    const effingut = "effingut-brewhouse-craft-tasting-koregaon-park";
     expect(capped.matches.map((match) => match.slug)).not.toContain(effingut);
     expect(flexible.matches.map((match) => match.slug)).toContain(effingut);
   });
 
   it("quotes the real budget back in the reasons — no tier names", () => {
-    const { matches } = findVibeMatches({
-      hotspot: "seasons",
-      craving: "beer",
-      partySize: 2,
-      budget: each(500),
-      limit: 10,
-    });
+    const { matches } = findVibeMatches(
+      {
+        hotspot: "seasons",
+        craving: "beer",
+        partySize: 2,
+        budget: each(500),
+        limit: 10,
+      },
+      PRICED_FIXTURE_CATALOGUE,
+    );
     const reasons = matches.flatMap((match) => match.reasons).join(" ");
     expect(reasons).toContain("within your ₹500 each");
     expect(reasons).not.toMatch(/pocket|mid-range|luxury|under your/i);
 
-    const flexible = findVibeMatches({
-      hotspot: "seasons",
-      craving: "beer",
-      partySize: 2,
-      budget: null,
-    });
+    const flexible = findVibeMatches(
+      {
+        hotspot: "seasons",
+        craving: "beer",
+        partySize: 2,
+        budget: null,
+      },
+      PRICED_FIXTURE_CATALOGUE,
+    );
     expect(flexible.matches[0]!.reasons.join(" ")).toContain("no budget cap set");
   });
 
   it("states a total budget against the party total", () => {
-    const { matches } = findVibeMatches({
-      hotspot: "seasons",
-      craving: "beer",
-      partySize: 2,
-      budget: total(1_000),
-    });
+    const { matches } = findVibeMatches(
+      {
+        hotspot: "seasons",
+        craving: "beer",
+        partySize: 2,
+        budget: total(1_000),
+      },
+      PRICED_FIXTURE_CATALOGUE,
+    );
     expect(matches[0]!.reasons).toContain("₹998 total for 2 — within your ₹1,000 total");
   });
 
   it("returns no matches rather than inventing one, and names the real cheapest price", () => {
     const result = findVibeMatches({
-      hotspot: "seasons",
+      hotspot: "viman_nagar",
       craving: "spa",
       partySize: 2,
       budget: each(300),
@@ -284,28 +369,37 @@ describe("budget filtering — the traveller's own number", () => {
     expect(result.stretch).not.toBeNull();
 
     const excluded = PILOT_EXPERIENCES.find((item) => item.slug === result.stretch!.slug)!;
-    const real = partyCost(excluded, 2).perPersonMinor;
+    const real = partyCost(
+      { basePriceMinor: excluded.basePriceMinor!, pricingUnit: excluded.pricingUnit },
+      2,
+    ).perPersonMinor;
     expect(result.stretch!.amountMinor).toBe(real);
     expect(result.stretch!.label).toBe(formatBudget({ basis: "each", amountMinor: real }));
   });
 
   it("has no stretch when the budget is flexible", () => {
     expect(
-      findVibeMatches({ hotspot: "seasons", craving: "beer", partySize: 2, budget: null }).stretch,
+      findVibeMatches(
+        { hotspot: "seasons", craving: "beer", partySize: 2, budget: null },
+        PRICED_FIXTURE_CATALOGUE,
+      ).stretch,
     ).toBeNull();
   });
 
   it("drops listings whose guest range does not take the party", () => {
-    // The O2 spa takes at most 2.
+    // Both verified spas take at most 2 guests.
     const { matches } = findVibeMatches({
-      hotspot: "seasons",
+      hotspot: "viman_nagar",
       craving: "spa",
       partySize: 4,
       budget: null,
       limit: 10,
     });
     expect(matches.map((match) => match.slug)).not.toContain(
-      "o2-spa-aromatherapy-and-reflexology-seasons",
+      "tattva-spa-aromatherapy-novotel-viman-nagar",
+    );
+    expect(matches.map((match) => match.slug)).not.toContain(
+      "conrad-spa-wellness-ritual-koregaon-park",
     );
   });
 });
@@ -365,45 +459,48 @@ describe("party cost math", () => {
   });
 });
 
-describe("findVibeMatches — the founder's case", () => {
-  const result = findVibeMatches({
-    hotspot: "seasons",
-    craving: "beer",
-    partySize: 2,
-    budget: each(500),
-  });
+describe("findVibeMatches — hotspot match and action links", () => {
+  const result = findVibeMatches(
+    {
+      hotspot: "amanora",
+      craving: "arcade",
+      partySize: 2,
+      budget: each(1_000),
+    },
+    PRICED_FIXTURE_CATALOGUE,
+  );
   const top = result.matches[0]!;
 
-  it("puts Indimex first, within Seasons Mall, at ₹998 for two", () => {
-    expect(top.slug).toBe("indimex-urban-lounge-seasons");
-    expect(top.distanceLabel).toBe("Within Seasons Mall");
+  it("puts Smaaash first, within Amanora Mall, at ₹1,900 for two in the fixture catalogue", () => {
+    expect(top.slug).toBe("smaaash-vr-bowling-amanora");
+    expect(top.distanceLabel).toBe("Within Amanora Mall");
     expect(top.withinHotspot).toBe(true);
-    expect(top.totalMinor).toBe(99_800);
-    expect(top.priceLabel).toBe("₹998 total for 2");
-    expect(top.totalLabel).toBe("₹998");
+    expect(top.totalMinor).toBe(190_000);
+    expect(top.priceLabel).toBe("₹1,900 total for 2");
+    expect(top.totalLabel).toBe("₹1,900");
     expect(top.partyLabel).toBe("total for 2");
     expect(top.budgetFit).toBe("within");
   });
 
-  it("explains why it fits with the real price and offers both quick actions", () => {
-    expect(top.reasons.join(" ")).toMatch(/beer craving/);
-    expect(top.reasons).toContain("₹499 a head — within your ₹500 each");
+  it("explains why it fits with the fixture price and offers both quick actions", () => {
+    expect(top.reasons.join(" ")).toMatch(/gaming craving/);
+    expect(top.reasons).toContain("₹950 a head — within your ₹1,000 each");
     expect(top.actions.book).toEqual({
       label: "Book",
-      href: "/experiences/indimex-urban-lounge-seasons",
+      href: "/experiences/smaaash-vr-bowling-amanora",
     });
     expect(top.actions.walk).toMatchObject({
       label: "Walk There",
-      slug: "indimex-urban-lounge-seasons",
+      slug: "smaaash-vr-bowling-amanora",
       destination: { lat: top.latitude, lng: top.longitude },
     });
   });
 
   it("echoes the interpreted request", () => {
     expect(result.party).toEqual({ size: 2, kind: "duo" });
-    expect(result.budget).toEqual({ cap: each(500), label: "₹500 each" });
-    expect(result.craving.id).toBe("beer");
-    expect(result.location.hotspotId).toBe("seasons");
+    expect(result.budget).toEqual({ cap: each(1_000), label: "₹1,000 each" });
+    expect(result.craving.id).toBe("arcade");
+    expect(result.location.hotspotId).toBe("amanora");
   });
 });
 
@@ -433,13 +530,16 @@ describe("ranking and distance", () => {
   });
 
   it("caps the number of matches", () => {
-    const { matches } = findVibeMatches({
-      hotspot: "amanora",
-      craving: "dining",
-      partySize: 2,
-      budget: null,
-      limit: 1,
-    });
+    const { matches } = findVibeMatches(
+      {
+        hotspot: "amanora",
+        craving: "dining",
+        partySize: 2,
+        budget: null,
+        limit: 1,
+      },
+      PRICED_FIXTURE_CATALOGUE,
+    );
     expect(matches).toHaveLength(1);
   });
 
