@@ -214,4 +214,21 @@ describe("route structure", () => {
       expect(redirect.source.startsWith("/api")).toBe(false);
     }
   });
+
+  it("normalizes www.lavivenzia.com to canonical apex https://lavivenzia.com", async () => {
+    const redirects = (await nextConfig.redirects?.()) ?? [];
+
+    const wwwRedirect = redirects.find((r) =>
+      r.has?.some((h) => h.type === "host" && h.value === "www.lavivenzia.com"),
+    );
+    expect(wwwRedirect).toBeDefined();
+    expect(wwwRedirect?.source).toBe("/:path*");
+    expect(wwwRedirect?.destination).toBe("https://lavivenzia.com/:path*");
+    expect(wwwRedirect?.permanent).toBe(true);
+
+    const apexToWww = redirects.find((r) =>
+      r.has?.some((h) => h.type === "host" && h.value === "lavivenzia.com"),
+    );
+    expect(apexToWww).toBeUndefined();
+  });
 });
