@@ -55,13 +55,14 @@ model User {
   /// Soft delete: retained for financial and audit traceability.
   deletedAt DateTime? @map("deleted_at") @db.Timestamptz(3)
 
-  sessions      Session[]
-  roles         UserRole[]
-  auditLogs     AuditLog[]
-  notifications Notification[]
-  eveningPlans  EveningPlan[]
+  sessions          Session[]
+  roles             UserRole[]
+  auditLogs         AuditLog[]
+  notifications     Notification[]
+  eveningPlans      EveningPlan[]
+  conciergeRequests ConciergeRequest[]
   /// Present only once the user completes host onboarding.
-  host          Host?
+  host              Host?
 
   /// Review decisions this user made as an operations reviewer.
   hostsReviewed       Host[]       @relation("HostReviewer")
@@ -441,13 +442,14 @@ model Experience {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  host      Host                 @relation(fields: [hostId], references: [id], onDelete: Cascade)
-  category  Category?            @relation(fields: [categoryId], references: [id], onDelete: SetNull)
-  media     ExperienceMedia[]
-  slots     ExperienceSlot[]
-  embedding ExperienceEmbedding?
+  host                  Host                   @relation(fields: [hostId], references: [id], onDelete: Cascade)
+  category              Category?              @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  media                 ExperienceMedia[]
+  slots                 ExperienceSlot[]
+  embedding             ExperienceEmbedding?
+  conciergeRequestStops ConciergeRequestStop[]
   /// See the note on Host.reviewer.
-  reviewer  User?                @relation("ExperienceReviewer", fields: [reviewedBy], references: [id], onDelete: SetNull)
+  reviewer              User?                  @relation("ExperienceReviewer", fields: [reviewedBy], references: [id], onDelete: SetNull)
 
   /// The host dashboard lists a host's own experiences newest-first, and
   /// operations lists everything awaiting review. Both are covered here.
@@ -711,4 +713,66 @@ model AiRankingProfile {
   calibratedAt DateTime @default(now()) @map("calibrated_at") @db.Timestamptz(3)
 
   @@map("ai_ranking_profiles")
+}
+
+// ---------------------------------------------------------------------------
+// Hostless Concierge Reservation Requests (LA-26)
+// ---------------------------------------------------------------------------
+
+enum ConciergeRequestStatus {
+  REQUESTED
+  CONFIRMING
+  CONFIRMED_AT_VENUE
+  DECLINED
+  CANCELLED
+  COMPLETED
+}
+
+/// Patron reservation request coordinated by Operations without online payment.
+model ConciergeRequest {
+  id                  String                 @id @default(uuid()) @db.Uuid
+  reference           String                 @unique
+  userId              String                 @map("user_id") @db.Uuid
+  sourceType          String                 @map("source_type")
+  planShareCode       String?                @map("plan_share_code")
+  patronName          String                 @map("patron_name")
+  patronPhone         String?                @map("patron_phone")
+  requestedDate       DateTime               @map("requested_date") @db.Timestamptz(3)
+  preferredWindow     String                 @map("preferred_window")
+  guestCount          Int                    @map("guest_count")
+  estimatedTotalMinor Int                    @map("estimated_total_minor")
+  currency            String                 @default("INR") @db.Char(3)
+  specialNotes        String?                @map("special_notes")
+  status              ConciergeRequestStatus @default(REQUESTED)
+  opsConfirmationRef  String?                @map("ops_confirmation_ref")
+  opsTableNote        String?                @map("ops_table_note")
+  confirmedAt         DateTime?              @map("confirmed_at") @db.Timestamptz(3)
+  createdAt           DateTime               @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime               @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user  User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  stops ConciergeRequestStop[]
+
+  @@index([userId, createdAt])
+  @@index([status, createdAt])
+  @@map("concierge_requests")
+}
+
+/// Immutable experience and pricing snapshot for each stop in a ConciergeRequest.
+model ConciergeRequestStop {
+  id             String      @id @default(uuid()) @db.Uuid
+  requestId      String      @map("request_id") @db.Uuid
+  stepOrder      Int         @map("step_order")
+  experienceId   String      @map("experience_id") @db.Uuid
+  experienceSlug String      @map("experience_slug")
+  title          String
+  unitPriceMinor Int         @map("unit_price_minor")
+  pricingUnit    PricingUnit @map("pricing_unit")
+
+  request    ConciergeRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  experience Experience       @relation(fields: [experienceId], references: [id], onDelete: Restrict)
+
+  @@unique([requestId, stepOrder])
+  @@index([experienceId])
+  @@map("concierge_request_stops")
 }
