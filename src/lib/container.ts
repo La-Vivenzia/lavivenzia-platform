@@ -61,6 +61,8 @@ import { createNotificationRepository } from "@/adapters/persistence/prisma/noti
 import { NotificationService } from "@/modules/notifications/service";
 import { createPlanRepository } from "@/adapters/persistence/prisma/plan-repositories";
 import { PlanService } from "@/modules/plans/service";
+import { createConciergeRequestRepository } from "@/adapters/persistence/prisma/concierge-request-repositories";
+import { ConciergeRequestService } from "@/modules/concierge-requests/service";
 
 /**
  * Composition root.
@@ -556,6 +558,17 @@ export function getPlanService(): PlanService {
     repository: createPlanRepository(prisma),
   });
   return planService;
+}
+
+let conciergeRequestService: ConciergeRequestService | undefined;
+
+/** Hostless Concierge Reservation Request Engine (LA-26). */
+export function getConciergeRequestService(): ConciergeRequestService {
+  conciergeRequestService ??= new ConciergeRequestService({
+    repository: createConciergeRequestRepository(prisma),
+    discovery: createDiscoveryRepository(prisma, (key) => getStorage().publicUrl(key)),
+  });
+  return conciergeRequestService;
 }
 
 export { env };
