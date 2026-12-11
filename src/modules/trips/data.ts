@@ -163,42 +163,60 @@ const TRIP_DEFINITIONS: readonly TripDefinition[] = [
   {
     id: "east-pune-nightlife-sprint",
     title: "The East Pune High-Octane & Nightlife Sprint",
-    region: "Amanora & Hadapsar, East Pune",
+    region: "Viman Nagar, Kharadi & Kalyani Nagar, East Pune",
     mood: "High-energy",
-    tagline: "Own the lanes, take the rooftop, then a slow craft tasting to close.",
+    tagline: "Crack the room in Viman Nagar, take a Kharadi rooftop, then linger over craft pours.",
     stay: {
       title: "Amanora Luxury Suite",
       addressLine: "Amanora Park Town, Hadapsar",
-      summary: "A serviced suite a short walk from the mall, the lanes and the rooftop.",
+      summary: "A serviced suite positioned between Viman Nagar, Kharadi and Kalyani Nagar.",
       checkInMinute: at(14),
       checkOutMinute: at(12),
       indicativePriceMinor: rupees(6500),
-      curation: provisional(4.8, "Everything on the itinerary is within walking distance."),
+      curation: provisional(
+        4.8,
+        "Quiet high-floor base within a short cab of East Pune's evening hubs.",
+      ),
     },
     lines: [
       {
-        id: "east-pune-smaaash",
+        id: "east-pune-mystery-rooms",
         day: 1,
         kind: "activity",
-        startMinute: at(15, 30),
-        source: { kind: "listing", slug: "smaaash-vr-twilight-bowling-amanora" },
-        curation: provisional(4.8, "UV lanes and VR rigs — the loudest two hours of the trip."),
+        startMinute: at(16, 30),
+        source: { kind: "listing", slug: "mystery-rooms-escape-challenge-viman-nagar" },
+        curation: provisional(4.8, "Sixty locked-room minutes to set the pace for the weekend."),
       },
       {
-        id: "east-pune-spice-factory",
+        id: "east-pune-rooftop-dinner",
         day: 1,
         kind: "dining",
         startMinute: at(20),
-        source: { kind: "listing", slug: "spice-factory-rooftop-cocktails-hadapsar" },
-        curation: provisional(4.8, "Open sky, a long cocktail list, the city lit below."),
+        source: {
+          kind: "planned",
+          title: "East Pune Rooftop Grill & Cocktails",
+          addressLine: "Kharadi Bypass Road, Kharadi, Pune",
+          durationMinutes: 120,
+          indicativePriceMinor: rupees(1800),
+        },
+        curation: provisional(4.8, "Open sky, wood-smoke plates and skyline air above East Pune."),
       },
       {
-        id: "east-pune-effingut",
+        id: "east-pune-craft-tasting",
         day: 2,
         kind: "dining",
         startMinute: at(13),
-        source: { kind: "listing", slug: "effingut-brewhouse-craft-tasting-seasons" },
-        curation: provisional(4.8, "An unhurried flight of house brews after check-out."),
+        source: {
+          kind: "planned",
+          title: "Kalyani Nagar Brewhouse Flight & Lunch",
+          addressLine: "Kalyani Nagar, Pune",
+          durationMinutes: 120,
+          indicativePriceMinor: rupees(1600),
+        },
+        curation: provisional(
+          4.8,
+          "An unhurried flight of house brews and sourdough lunch after check-out.",
+        ),
       },
     ],
   },
@@ -361,6 +379,15 @@ function resolveLine(
     if (listing.pricingUnit !== "PER_PERSON") {
       throw new TripDefinitionError(
         `Trip "${tripId}" line "${listing.slug}" is not priced per person.`,
+      );
+    }
+    if (
+      listing.basePriceMinor === null ||
+      !Number.isSafeInteger(listing.basePriceMinor) ||
+      listing.basePriceMinor <= 0
+    ) {
+      throw new TripDefinitionError(
+        `Trip "${tripId}" line "${listing.slug}" does not have a verified fixed price.`,
       );
     }
     return {

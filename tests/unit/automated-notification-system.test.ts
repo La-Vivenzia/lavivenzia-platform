@@ -196,7 +196,7 @@ describe("LA-22: Automated Email & Notification System", () => {
       const result = await companion.dispatch({
         to: "patron@example.test",
         userId,
-        activeExperienceSlug: "toit-brewery-craft-beer-tasting-kalyani-viman",
+        activeExperienceSlug: "toit-brewery-craft-tasting-kalyani-nagar",
         patronName: "Ananya",
       });
 
@@ -220,7 +220,7 @@ describe("LA-22: Automated Email & Notification System", () => {
         appUrl: "https://lavivenzia.test",
       });
 
-      const slug = "toit-brewery-craft-beer-tasting-kalyani-viman";
+      const slug = "toit-brewery-craft-tasting-kalyani-nagar";
 
       // First dispatch
       const first = await companion.dispatch({
@@ -306,13 +306,14 @@ describe("LA-22: Automated Email & Notification System", () => {
 
   /* ----------------------------------- 6. Luxury Brand Email Redesign */
   describe("Requirement 6: La Vivenzia Luxury Brand Design", () => {
-    it("includes all 5 required templates in registry", () => {
+    it("includes all 6 required templates in registry", () => {
       expect(EMAIL_TEMPLATE_IDS).toEqual([
         "auth.login-code",
         "traveler.booking-confirmation",
         "traveler.in-journey-companion",
         "traveler.journey-pass-confirmation",
         "traveler.curated-itinerary",
+        "ops.booking-request",
       ]);
     });
 

@@ -65,12 +65,12 @@ describe("journey pass service", () => {
 
   /** Live listings as PostgreSQL would return them, repriced to prove the pass reads them. */
   const live = new Map<string, JourneyListing>(
-    journey.chapters.map((chapter) => [
+    journey.chapters.map((chapter, index) => [
       chapter.experienceSlug,
       {
         slug: chapter.experienceSlug,
         title: chapter.experienceTitle,
-        basePriceMinor: chapter.priceMinor + 10_000,
+        basePriceMinor: (chapter.priceMinor ?? 135_000 + index * 14_900) + 10_000,
         currency: "INR",
         pricingUnit: "PER_PERSON",
         minGuests: 1,
@@ -104,7 +104,10 @@ describe("journey pass service", () => {
     expect(pass.acts.map((act) => act.slug)).toEqual(
       journey.chapters.map((chapter) => chapter.experienceSlug),
     );
-    const perPerson = journey.totalPriceMinor + 20_000;
+    const perPerson = [...live.values()].reduce(
+      (sum, entry) => sum + (entry.basePriceMinor ?? 0),
+      0,
+    );
     expect(pass.payment).toEqual({
       status: "SIMULATED",
       provider: "none",
@@ -180,6 +183,12 @@ describe("journey pass service", () => {
     await expect(grouped.issue({ journeyId: journey.id, partySize: 2 })).rejects.toThrow(
       ConflictError,
     );
+    const unpriced = new JourneyPassService(
+      deps({ findListing: async (slug) => ({ ...live.get(slug)!, basePriceMinor: null }) }),
+    );
+    await expect(unpriced.issue({ journeyId: journey.id, partySize: 2 })).rejects.toThrow(
+      ConflictError,
+    );
   });
 
   it("needs a signing key", () => {
@@ -191,18 +200,22 @@ describe("journey pass checkout — demo and Razorpay test mode", () => {
   const journey = findJourney("starlit-romance")!;
   const KEY_SECRET = "rzp_test_secret";
   const listing = (slug: string): JourneyListing => {
-    const chapter = journey.chapters.find((candidate) => candidate.experienceSlug === slug)!;
+    const index = journey.chapters.findIndex((candidate) => candidate.experienceSlug === slug);
+    const chapter = journey.chapters[index]!;
     return {
       slug,
       title: chapter.experienceTitle,
-      basePriceMinor: chapter.priceMinor,
+      basePriceMinor: chapter.priceMinor ?? 135_000 + index * 14_900,
       currency: "INR",
       pricingUnit: "PER_PERSON",
       minGuests: 1,
       maxGuests: 8,
     };
   };
-  const total = journey.totalPriceMinor;
+  const total = journey.chapters.reduce(
+    (sum, chapter) => sum + (listing(chapter.experienceSlug).basePriceMinor ?? 0),
+    0,
+  );
 
   /** Real HMAC-SHA256 verification from the adapter; a fake order endpoint. */
   const gateway = (): PaymentGatewayPort => {

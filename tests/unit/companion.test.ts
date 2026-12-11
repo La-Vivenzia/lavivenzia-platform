@@ -45,9 +45,9 @@ function service(catalogue: CompanionCatalogue = pilotCatalogue) {
   };
 }
 
-const SMAAASH = "smaaash-vr-twilight-bowling-amanora";
-const TOIT = "toit-brewery-craft-beer-tasting-kalyani-viman";
-const SPA = "o2-spa-aromatherapy-and-reflexology-seasons";
+const MYSTERY_ROOMS = "mystery-rooms-escape-challenge-viman-nagar";
+const TOIT = "toit-brewery-craft-tasting-kalyani-nagar";
+const SPA = "conrad-spa-wellness-ritual-koregaon-park";
 
 describe("describeJourney", () => {
   it("walks short distances and drives longer ones", () => {
@@ -84,12 +84,12 @@ describe("CompanionService.getInJourneyRecommendations", () => {
   it("recommends curated listings within reach, never the active one", async () => {
     const { companion } = service();
     const result = await companion.getInJourneyRecommendations({
-      activeExperienceSlug: SMAAASH,
+      activeExperienceSlug: MYSTERY_ROOMS,
     });
 
     expect(result.recommendations).toHaveLength(2);
     for (const recommendation of result.recommendations) {
-      expect(recommendation.slug).not.toBe(SMAAASH);
+      expect(recommendation.slug).not.toBe(MYSTERY_ROOMS);
       expect(recommendation.distanceMetres).toBeLessThanOrEqual(COMPANION_LIMITS.radiusMetres);
       expect(recommendation.vipPerk.length).toBeGreaterThan(0);
       expect(recommendation.curatorSecret.length).toBeGreaterThan(0);
@@ -97,7 +97,7 @@ describe("CompanionService.getInJourneyRecommendations", () => {
         `https://lavivenzia.test/experiences/${recommendation.slug}`,
       );
     }
-    expect(result.active.zone).toBe("Amanora");
+    expect(result.active.zone).toBe("Viman Nagar");
   });
 
   it("offers two different ideas, not two of the same", async () => {
@@ -111,7 +111,7 @@ describe("CompanionService.getInJourneyRecommendations", () => {
   it("follows an adrenaline hour with a slower table, not more adrenaline", async () => {
     const { companion } = service();
     const result = await companion.getInJourneyRecommendations({
-      activeExperienceSlug: SMAAASH,
+      activeExperienceSlug: MYSTERY_ROOMS,
     });
 
     expect(result.recommendations[0]!.track).toBe("CONNOISSEUR");
@@ -128,11 +128,11 @@ describe("CompanionService.getInJourneyRecommendations", () => {
   it("bounds the number of recommendations", async () => {
     const { companion } = service();
     const many = await companion.getInJourneyRecommendations({
-      activeExperienceSlug: SMAAASH,
+      activeExperienceSlug: MYSTERY_ROOMS,
       limit: 50,
     });
     const few = await companion.getInJourneyRecommendations({
-      activeExperienceSlug: SMAAASH,
+      activeExperienceSlug: MYSTERY_ROOMS,
       limit: 0,
     });
 

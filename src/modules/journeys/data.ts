@@ -14,9 +14,10 @@ import { PILOT_EXPERIENCES, type PilotExperienceInput } from "@/data/pune-pilot"
  * **Price and duration are never written here.** Each chapter names a pilot
  * listing by slug, and `resolveJourneys` copies its title, per-person price and
  * duration from `PILOT_EXPERIENCES` — the same definition the seed writes into
- * PostgreSQL. A journey's combined price is therefore the sum of real listing
- * prices and cannot drift from what a traveller is charged per chapter
- * (CLAUDE.md §7).
+ * PostgreSQL. When every chapter carries a verified per-person price, a
+ * journey's combined price is the exact sum of those listing prices; if any
+ * chapter is unpriced (`basePriceMinor: null`), `totalPriceMinor` is `null`
+ * rather than a partial or estimated figure (CLAUDE.md §7).
  *
  * What this file does own is editorial: the order, the suggested start times
  * and the privilege copy. Start times are a suggested running order, not
@@ -134,7 +135,8 @@ const FEATURED_DEFINITIONS: readonly JourneyDefinition[] = [
     id: "nocturne-epicurean",
     title: "The Nocturne Epicurean",
     mood: "Indulgent",
-    tagline: "From a slow pour-over to starlit cocktails, one unhurried evening of taste.",
+    tagline:
+      "From a slow single-estate pour-over to late-evening craft cocktails across the river.",
     occasions: ["connoisseur", "date"],
     sensoryProfile: {
       acousticDecibels: 68,
@@ -146,31 +148,31 @@ const FEATURED_DEFINITIONS: readonly JourneyDefinition[] = [
     chapters: [
       {
         role: "prelude",
-        experienceSlug: "third-wave-coffee-artisan-roastery-amanora",
-        startMinute: at(16, 30),
+        experienceSlug: "blue-tokai-pour-over-koregaon-park",
+        startMinute: at(15, 30),
         privilege: {
-          title: "Roaster's cupping flight",
-          detail: "A side-by-side cupping of the week's single origins, led by the barista.",
+          title: "Brew-bar counter seating request",
+          detail: "Two seats by the pour-over bar requested ahead of arrival.",
           confirmed: false,
         },
       },
       {
         role: "centerpiece",
-        experienceSlug: "effingut-brewhouse-craft-tasting-seasons",
-        startMinute: at(18, 15),
+        experienceSlug: "effingut-brewhouse-craft-tasting-koregaon-park",
+        startMinute: at(17, 15),
         privilege: {
-          title: "Off-menu brewmaster taster",
-          detail: "A pour from the brewhouse's current experimental batch, not on the board.",
+          title: "Quiet corner table request",
+          detail: "A table away from the main speaker stack requested for flight tasting.",
           confirmed: false,
         },
       },
       {
         role: "epilogue",
-        experienceSlug: "spice-factory-rooftop-cocktails-hadapsar",
-        startMinute: at(21, 0),
+        experienceSlug: "cobbler-and-crew-craft-cocktails-kalyani-nagar",
+        startMinute: at(19, 45),
         privilege: {
-          title: "Reserved rooftop edge table",
-          detail: "A table held at the parapet for your arrival.",
+          title: "Bar-counter seats request",
+          detail: "Seats facing the cocktail station requested for your arrival window.",
           confirmed: false,
         },
       },
@@ -180,43 +182,45 @@ const FEATURED_DEFINITIONS: readonly JourneyDefinition[] = [
     id: "adrenaline-pulse",
     title: "The Adrenaline Pulse",
     mood: "Thrilling",
-    tagline: "Crack the code, own the lanes, then toast the win.",
+    tagline:
+      "Crack the locked room in Viman Nagar, take the lanes at Amanora, then head up to the Kharadi rooftop.",
     occasions: ["celebration", "weekend"],
     sensoryProfile: {
       acousticDecibels: 82,
       lightingLux: 250,
       seatingPrivacy: "open",
       sensoryContrast: 0.8,
-      secretRitual: "Whoever loses the bowling frame gives the toast at the taps.",
+      secretRitual:
+        "Whoever misses the final bowling frame gives the opening toast on the rooftop.",
     },
     chapters: [
       {
         role: "prelude",
-        experienceSlug: "mystery-rooms-escape-challenge-amanora",
-        startMinute: at(16, 0),
+        experienceSlug: "mystery-rooms-escape-challenge-viman-nagar",
+        startMinute: at(16, 30),
         privilege: {
-          title: "Bonus clue token",
-          detail: "One extra hint from the game master, held back for when the clock is tight.",
+          title: "Briefing-on-arrival request",
+          detail: "Pre-registered team check-in requested so your 60-minute clock starts promptly.",
           confirmed: false,
         },
       },
       {
         role: "centerpiece",
-        experienceSlug: "smaaash-vr-twilight-bowling-amanora",
-        startMinute: at(17, 15),
+        experienceSlug: "smaaash-vr-bowling-amanora",
+        startMinute: at(18, 0),
         privilege: {
-          title: "Priority VIP lane",
-          detail: "Your lane is held for your arrival, so the evening runs without a queue.",
+          title: "Adjacent bowling lane request",
+          detail: "A twilight lane timing note placed with the floor desk ahead of arrival.",
           confirmed: false,
         },
       },
       {
         role: "epilogue",
-        experienceSlug: "the-beer-cafe-global-taps-amanora",
-        startMinute: at(19, 30),
+        experienceSlug: "spice-factory-rooftop-kharadi",
+        startMinute: at(20, 30),
         privilege: {
-          title: "Victory tasting paddle",
-          detail: "A paddle of four guest taps for the table to share.",
+          title: "Open-air parapet table request",
+          detail: "A table along the breeze-facing rooftop edge requested for your group.",
           confirmed: false,
         },
       },
@@ -226,43 +230,45 @@ const FEATURED_DEFINITIONS: readonly JourneyDefinition[] = [
     id: "mindful-sanctuary",
     title: "The Mindful Sanctuary",
     mood: "Restorative",
-    tagline: "Golden hour by the water, stillness in the spa, supper under the trees.",
+    tagline:
+      "Whole-leaf tea under the trees, stillness in the spa suite, supper in a Kalyani Nagar garden.",
     occasions: ["unwind", "weekend"],
     sensoryProfile: {
       acousticDecibels: 42,
       lightingLux: 60,
       seatingPrivacy: "private",
       sensoryContrast: 0.25,
-      secretRitual: "Leave your phone face-down from the lakefront until the first course.",
+      secretRitual: "Leave your phone face-down from the first steep of tea until supper arrives.",
     },
     chapters: [
       {
         role: "prelude",
-        experienceSlug: "amanora-lake-sunset-walk-and-mindfulness",
-        startMinute: at(17, 15),
+        experienceSlug: "bai-mu-dan-tea-house-koregaon-park",
+        startMinute: at(15, 45),
         privilege: {
-          title: "Guided breathwork at the water",
-          detail: "Ten minutes of guided breathing at the lake's edge before the walk.",
+          title: "Garden courtyard table request",
+          detail: "A shaded outdoor courtyard table requested away from the walkway.",
           confirmed: false,
         },
       },
       {
         role: "centerpiece",
-        experienceSlug: "o2-spa-aromatherapy-and-reflexology-seasons",
-        startMinute: at(18, 45),
+        experienceSlug: "conrad-spa-wellness-ritual-koregaon-park",
+        startMinute: at(17, 30),
         privilege: {
-          title: "Signature oil upgrade",
-          detail: "Your therapist's signature blend in place of the house oil.",
+          title: "Aromatherapy oil preference note",
+          detail:
+            "Preferred pressure and essential-oil profile shared with the spa desk in advance.",
           confirmed: false,
         },
       },
       {
         role: "epilogue",
-        experienceSlug: "the-flour-works-european-garden-brunch",
-        startMinute: at(20, 15),
+        experienceSlug: "the-flour-works-garden-brunch-kalyani-nagar",
+        startMinute: at(19, 15),
         privilege: {
-          title: "Complimentary dessert",
-          detail: "The dark chocolate ganache, with the kitchen's compliments.",
+          title: "Canopy corner table request",
+          detail: "A quieter outdoor table under the trees requested for an unhurried supper.",
           confirmed: false,
         },
       },
@@ -272,43 +278,46 @@ const FEATURED_DEFINITIONS: readonly JourneyDefinition[] = [
     id: "grand-date-night",
     title: "The Grand Date Night",
     mood: "Romantic",
-    tagline: "Garden afternoon, a private screen, and a fire-lit table for two.",
+    tagline:
+      "Golden hour under the Kalyani Nagar trees, lantern-lit courtyard dining, and skyline views above the greens.",
     occasions: ["date", "celebration"],
     sensoryProfile: {
       acousticDecibels: 62,
       lightingLux: 90,
       seatingPrivacy: "secluded",
       sensoryContrast: 0.6,
-      secretRitual: "Each of you saves one scene from the film to talk about over the grill.",
+      secretRitual:
+        "Trade favourite dishes across the courtyard table before heading up to the rooftop.",
     },
     chapters: [
       {
         role: "prelude",
-        experienceSlug: "the-flour-works-european-garden-brunch",
-        startMinute: at(16, 0),
+        experienceSlug: "the-flour-works-garden-brunch-kalyani-nagar",
+        startMinute: at(16, 30),
         privilege: {
-          title: "Quiet garden corner",
-          detail: "A table set apart under the canopy.",
+          title: "Quiet garden corner request",
+          detail: "A two-top set apart under the outdoor canopy requested for late afternoon.",
           confirmed: false,
         },
       },
       {
         role: "centerpiece",
-        experienceSlug: "cinepolis-vip-luxury-cinema-seasons",
-        startMinute: at(18, 30),
+        experienceSlug: "malaka-spice-courtyard-koregaon-park",
+        startMinute: at(19, 0),
         privilege: {
-          title: "Adjoining recliners",
-          detail: "Two recliners seated together, held for the screening you book.",
+          title: "Lantern courtyard two-top request",
+          detail: "Outdoor Lane 5 courtyard seating away from the main service pass requested.",
           confirmed: false,
         },
       },
       {
         role: "epilogue",
-        experienceSlug: "absolute-barbecues-wish-grill-seasons",
-        startMinute: at(21, 45),
+        experienceSlug: "aasmana-rooftop-lounge-ritz-carlton-pune",
+        startMinute: at(21, 30),
         privilege: {
-          title: "Complimentary dessert",
-          detail: "A shared dessert to close the evening.",
+          title: "West-edge skyline table request",
+          detail:
+            "Golf-course-facing outdoor lounge seating requested for your late-evening arrival.",
           confirmed: false,
         },
       },
@@ -325,33 +334,34 @@ const SIGNATURE_DEFINITIONS: readonly JourneyDefinition[] = [
     id: "starlit-romance",
     title: "The Starlit Romance",
     mood: "Romantic",
-    tagline: "Skyline pours on an open-air rooftop, then a mezzanine dinner of craft flights.",
+    tagline:
+      "Sunset pours on an eighteenth-floor rooftop, then intimate craft cocktails in Kalyani Nagar.",
     occasions: ["date", "celebration"],
     sensoryProfile: {
       acousticDecibels: 60,
       lightingLux: 40,
       seatingPrivacy: "secluded",
       sensoryContrast: 0.4,
-      secretRitual: "Time the first toast to the last light over the skyline.",
+      secretRitual: "Time the first toast to the last light fading across the golf-course canopy.",
     },
     chapters: [
       {
         role: "prelude",
-        experienceSlug: "spice-factory-rooftop-cocktails-hadapsar",
-        startMinute: at(17, 30),
+        experienceSlug: "aasmana-rooftop-lounge-ritz-carlton-pune",
+        startMinute: at(18, 0),
         privilege: {
-          title: "Parapet table for two",
-          detail: "A two-top held at the rooftop edge, set for the sunset.",
+          title: "Sunset parapet two-top request",
+          detail: "An open-air edge table requested for the golden-hour window.",
           confirmed: false,
         },
       },
       {
         role: "centerpiece",
-        experienceSlug: "effingut-brewhouse-craft-tasting-seasons",
+        experienceSlug: "cobbler-and-crew-craft-cocktails-kalyani-nagar",
         startMinute: at(20, 30),
         privilege: {
-          title: "Mezzanine corner booth",
-          detail: "The quieter booth above the floor, away from the bar.",
+          title: "Intimate booth seating request",
+          detail: "A quieter two-person seating corner requested away from the entry.",
           confirmed: false,
         },
       },
@@ -361,43 +371,34 @@ const SIGNATURE_DEFINITIONS: readonly JourneyDefinition[] = [
     id: "sunset-mindfulness-supper",
     title: "The Mindful Sanctuary & Garden Supper",
     mood: "Restorative",
-    tagline: "A lakeside sunset, an hour at the potter's wheel, a slow supper in the garden.",
+    tagline:
+      "An aromatherapy massage in Viman Nagar followed by an unhurried garden supper under the trees.",
     occasions: ["unwind", "weekend"],
     sensoryProfile: {
       acousticDecibels: 45,
       lightingLux: 150,
       seatingPrivacy: "semi-private",
       sensoryContrast: 0.3,
-      secretRitual: "Press your initials into the base of the clay before it dries.",
+      secretRitual: "Walk slowly into dinner without checking a single message after the spa.",
     },
     chapters: [
       {
         role: "prelude",
-        experienceSlug: "amanora-lake-sunset-walk-and-mindfulness",
-        startMinute: at(17, 0),
+        experienceSlug: "tattva-spa-aromatherapy-novotel-viman-nagar",
+        startMinute: at(17, 15),
         privilege: {
-          title: "Golden-hour vantage point",
-          detail: "Your guide walks you to the quietest stretch of the lakefront first.",
+          title: "Quiet relaxation-lounge transition request",
+          detail: "Unhurried herbal-tea transition time noted with the spa reception.",
           confirmed: false,
         },
       },
       {
         role: "centerpiece",
-        experienceSlug: "pottery-and-clay-wheel-workshop-magarpatta",
-        startMinute: at(18, 45),
+        experienceSlug: "the-flour-works-garden-brunch-kalyani-nagar",
+        startMinute: at(19, 0),
         privilege: {
-          title: "Fired and delivered",
-          detail: "The studio glazes and fires your piece, ready for collection.",
-          confirmed: false,
-        },
-      },
-      {
-        role: "epilogue",
-        experienceSlug: "the-flour-works-european-garden-brunch",
-        startMinute: at(21, 0),
-        privilege: {
-          title: "Lantern-lit garden table",
-          detail: "A table under the canopy, away from the door.",
+          title: "Lantern-lit garden table request",
+          detail: "An outdoor table under the trees requested away from the main doorway.",
           confirmed: false,
         },
       },
@@ -407,33 +408,35 @@ const SIGNATURE_DEFINITIONS: readonly JourneyDefinition[] = [
     id: "pune-craft-pilgrimage",
     title: "The Craft Connoisseur’s Pilgrimage",
     mood: "Connoisseur",
-    tagline: "A brewmaster’s flight in Kalyani Nagar, then hand-folded dim sum in Viman Nagar.",
+    tagline:
+      "A freshly tapped flight in Kalyani Nagar, then hand-folded dim sum and sushi in Viman Nagar.",
     occasions: ["connoisseur", "weekend"],
     sensoryProfile: {
       acousticDecibels: 72,
       lightingLux: 110,
       seatingPrivacy: "semi-private",
       sensoryContrast: 0.45,
-      secretRitual: "Save one sip of the final flight for the first dumpling.",
+      secretRitual:
+        "Compare tasting notes on your favourite tap while the first steamer basket arrives.",
     },
     chapters: [
       {
         role: "prelude",
-        experienceSlug: "toit-brewery-craft-beer-tasting-kalyani-viman",
-        startMinute: at(16, 0),
+        experienceSlug: "toit-brewery-craft-tasting-kalyani-nagar",
+        startMinute: at(17, 0),
         privilege: {
-          title: "Cellar walk with the brewer",
-          detail: "A few minutes among the fermenters before the flight is poured.",
+          title: "Upper-mezzanine table request",
+          detail: "Mezzanine seating overlooking the brewhouse tanks requested for early evening.",
           confirmed: false,
         },
       },
       {
         role: "centerpiece",
-        experienceSlug: "shizusan-dimsum-sushi-tasting-phoenix-marketcity",
-        startMinute: at(19, 0),
+        experienceSlug: "shizusan-dimsum-sushi-phoenix-marketcity",
+        startMinute: at(19, 30),
         privilege: {
-          title: "Counter seats at the pass",
-          detail: "Two seats facing the dim sum station, so you watch every fold.",
+          title: "Sushi-bar sightline table request",
+          detail: "Indoor booth seating near the sushi counter requested ahead of dinner.",
           confirmed: false,
         },
       },
@@ -443,43 +446,44 @@ const SIGNATURE_DEFINITIONS: readonly JourneyDefinition[] = [
     id: "adrenaline-nightlife-sprint",
     title: "The High-Octane Celebration Arc",
     mood: "Celebratory",
-    tagline: "Laser tag to warm up, a charcoal grill to refuel, a bidding bar to finish.",
+    tagline:
+      "Arcade lanes to warm up, Brazilian churrasco skewers to refuel, and an open-air neighbourhood bar to close.",
     occasions: ["celebration", "weekend"],
     sensoryProfile: {
       acousticDecibels: 85,
       lightingLux: 180,
       seatingPrivacy: "open",
       sensoryContrast: 0.85,
-      secretRitual: "The laser-tag winner places the first bid at the bar.",
+      secretRitual: "The arcade high-scorer picks the first round at the alfresco bar.",
     },
     chapters: [
       {
         role: "prelude",
-        experienceSlug: "timezone-laser-tag-seasons-mall",
-        startMinute: at(16, 30),
+        experienceSlug: "timezone-arcade-bowling-phoenix-marketcity",
+        startMinute: at(17, 0),
         privilege: {
-          title: "Private arena round",
-          detail: "One round with the arena held for your party alone.",
+          title: "Group lane timing request",
+          detail: "Preferred early-evening bowling window noted for your group arrival.",
           confirmed: false,
         },
       },
       {
         role: "centerpiece",
-        experienceSlug: "absolute-barbecues-wish-grill-seasons",
-        startMinute: at(18, 15),
+        experienceSlug: "boteco-churrasco-grill-koregaon-park",
+        startMinute: at(19, 0),
         privilege: {
-          title: "Celebration dessert",
-          detail: "A dessert to the table for whoever the evening is for.",
+          title: "Terrace grill table request",
+          detail: "A group table with room for table-side skewer carving requested.",
           confirmed: false,
         },
       },
       {
         role: "epilogue",
-        experienceSlug: "agent-jacks-interactive-bidding-bar",
-        startMinute: at(20, 45),
+        experienceSlug: "elephant-and-co-alfresco-kalyani-nagar",
+        startMinute: at(21, 30),
         privilege: {
-          title: "Reserved high table",
-          detail: "A high table by the price board, held for your arrival.",
+          title: "Canopy high-table request",
+          detail: "An open-air high table under the trees requested for your arrival.",
           confirmed: false,
         },
       },
@@ -489,7 +493,8 @@ const SIGNATURE_DEFINITIONS: readonly JourneyDefinition[] = [
     id: "secret-mezzanine-date",
     title: "The Intimate Date Night",
     mood: "Romantic",
-    tagline: "From a slow pour-over for two to wood-fired pizza under the brewery lights.",
+    tagline:
+      "From a slow pour-over in Koregaon Park to wood-fired sourdough pizza under the brewery lights.",
     occasions: ["date"],
     sensoryProfile: {
       acousticDecibels: 66,
@@ -501,21 +506,21 @@ const SIGNATURE_DEFINITIONS: readonly JourneyDefinition[] = [
     chapters: [
       {
         role: "prelude",
-        experienceSlug: "third-wave-coffee-artisan-roastery-amanora",
-        startMinute: at(16, 30),
+        experienceSlug: "blue-tokai-pour-over-koregaon-park",
+        startMinute: at(17, 0),
         privilege: {
-          title: "Shared pour-over ritual",
-          detail: "One origin brewed two ways at your table, so you can compare.",
+          title: "Shaded patio two-top request",
+          detail: "A quieter two-person patio table requested for the early-evening pour.",
           confirmed: false,
         },
       },
       {
         role: "centerpiece",
-        experienceSlug: "toit-brewery-craft-beer-tasting-kalyani-viman",
-        startMinute: at(18, 30),
+        experienceSlug: "toit-brewery-craft-tasting-kalyani-nagar",
+        startMinute: at(19, 0),
         privilege: {
-          title: "Upper-deck table",
-          detail: "A table on the upper deck, clear of the ground-floor rush.",
+          title: "Upper-deck corner table request",
+          detail: "A two-top on the upper deck requested clear of the ground-floor rush.",
           confirmed: false,
         },
       },
@@ -523,35 +528,35 @@ const SIGNATURE_DEFINITIONS: readonly JourneyDefinition[] = [
   },
   {
     id: "fast-fun-weekend",
-    title: "The Twilight Bowling & Bidding Sprint",
+    title: "The Twilight Bowling & Rooftop Sprint",
     mood: "Thrilling",
-    tagline: "Strikes under the twilight lights, then a bar where the prices move with the room.",
+    tagline: "Strikes under the UV lanes at Amanora, then open-air cocktails above Kharadi.",
     occasions: ["weekend", "celebration"],
     sensoryProfile: {
       acousticDecibels: 84,
       lightingLux: 220,
       seatingPrivacy: "open",
       sensoryContrast: 0.7,
-      secretRitual: "Bank your best frame's score and bid that number at the bar.",
+      secretRitual: "Bank your best frame's score and let the winner choose the rooftop table.",
     },
     chapters: [
       {
         role: "prelude",
-        experienceSlug: "smaaash-vr-twilight-bowling-amanora",
+        experienceSlug: "smaaash-vr-bowling-amanora",
         startMinute: at(17, 30),
         privilege: {
-          title: "Lane held on arrival",
-          detail: "Your lane is ready when you walk in, with no queue at the counter.",
+          title: "Twilight lane check-in request",
+          detail: "Arrival window shared ahead so your group moves straight to lane assignment.",
           confirmed: false,
         },
       },
       {
         role: "centerpiece",
-        experienceSlug: "agent-jacks-interactive-bidding-bar",
-        startMinute: at(19, 45),
+        experienceSlug: "spice-factory-rooftop-kharadi",
+        startMinute: at(20, 0),
         privilege: {
-          title: "Opening-bid round",
-          detail: "Your first round locked at the board's opening price.",
+          title: "Rooftop terrace table request",
+          detail: "An open-air rooftop table requested away from the main DJ console.",
           confirmed: false,
         },
       },
@@ -561,43 +566,36 @@ const SIGNATURE_DEFINITIONS: readonly JourneyDefinition[] = [
     id: "artisanal-dessert-crawl",
     title: "The European Sourdough & Korean Bingsu Walk",
     mood: "Artisanal",
-    tagline: "Clay on the wheel, sourdough in the garden, shaved-ice bingsu to close.",
+    tagline:
+      "European bakery classics under the Kalyani Nagar trees, then Korean shaved-ice bingsu in Magarpatta.",
     occasions: ["weekend", "unwind"],
     sensoryProfile: {
       acousticDecibels: 55,
       lightingLux: 300,
       seatingPrivacy: "open",
       sensoryContrast: 0.35,
-      secretRitual: "Name the bowl you threw after the bingsu flavour you finish on.",
+      secretRitual:
+        "Pick one savoury tart at the bakery and save every sweet craving for the bingsu.",
     },
     chapters: [
       {
         role: "prelude",
-        experienceSlug: "pottery-and-clay-wheel-workshop-magarpatta",
-        startMinute: at(14, 30),
+        experienceSlug: "the-flour-works-garden-brunch-kalyani-nagar",
+        startMinute: at(16, 30),
         privilege: {
-          title: "Studio apron to keep",
-          detail: "The studio's canvas apron, yours to take home.",
+          title: "Garden patio seating request",
+          detail:
+            "An outdoor table under the trees requested for late-afternoon coffee and pastry.",
           confirmed: false,
         },
       },
       {
         role: "centerpiece",
-        experienceSlug: "the-flour-works-european-garden-brunch",
-        startMinute: at(16, 45),
-        privilege: {
-          title: "Baker's loaf to take home",
-          detail: "A small sourdough from the morning bake, wrapped for later.",
-          confirmed: false,
-        },
-      },
-      {
-        role: "epilogue",
-        experienceSlug: "cafe-peter-korean-bingsu-and-ramen-hadapsar",
+        experienceSlug: "cafe-peter-ramen-bingsu-magarpatta",
         startMinute: at(19, 0),
         privilege: {
-          title: "Bingsu for two",
-          detail: "The large bingsu, plated to share.",
+          title: "Quiet mezzanine booth request",
+          detail: "Booth seating away from the counter queue requested for ramen and bingsu.",
           confirmed: false,
         },
       },
@@ -616,8 +614,8 @@ export interface JourneyChapter {
   readonly startMinute: number;
   readonly endMinute: number;
   readonly durationMinutes: number;
-  /** Copied from the listing; per person. */
-  readonly priceMinor: number;
+  /** Copied from the listing; per person, or null when venue pricing is on enquiry. */
+  readonly priceMinor: number | null;
   /** Copied from the listing's curation record; 0 when none is claimed. */
   readonly timeSavedMinutes: number;
   readonly privilege: VipPrivilege;
@@ -637,8 +635,8 @@ export interface Journey {
   readonly featured: boolean;
   /** First start to last finish, including the walks between venues. */
   readonly totalDurationMinutes: number;
-  /** Sum of the chapter prices, per person. */
-  readonly totalPriceMinor: number;
+  /** Sum of the chapter prices per person when all chapters are priced; null if any chapter is unpriced. */
+  readonly totalPriceMinor: number | null;
   /** Sum of the chapters' curated time savings. */
   readonly timeSavedMinutes: number;
   readonly currency: string;
@@ -663,12 +661,19 @@ function resolveChapter(
       `Journey "${journeyId}" names "${chapter.experienceSlug}", which is not in the catalogue.`,
     );
   }
-  // A group-priced chapter cannot be summed with per-person ones without
-  // knowing the party size. Refuse rather than print a misleading total.
-  if (listing.pricingUnit !== "PER_PERSON") {
-    throw new JourneyDefinitionError(
-      `Journey "${journeyId}" chapter "${listing.slug}" is not priced per person.`,
-    );
+  if (listing.basePriceMinor !== null) {
+    if (!Number.isSafeInteger(listing.basePriceMinor) || listing.basePriceMinor <= 0) {
+      throw new JourneyDefinitionError(
+        `Journey "${journeyId}" chapter "${listing.slug}" has an invalid price.`,
+      );
+    }
+    // A group-priced chapter cannot be summed with per-person ones without
+    // knowing the party size. Refuse rather than print a misleading total.
+    if (listing.pricingUnit !== "PER_PERSON") {
+      throw new JourneyDefinitionError(
+        `Journey "${journeyId}" chapter "${listing.slug}" is not priced per person.`,
+      );
+    }
   }
 
   return {
@@ -747,6 +752,9 @@ function resolveJourney(
   const first = chapters[0]!;
   const last = chapters[chapters.length - 1]!;
   const cover = chapters.find((chapter) => chapter.role === "centerpiece") ?? first;
+  const totalPriceMinor = chapters.every((chapter) => chapter.priceMinor !== null)
+    ? chapters.reduce((sum, chapter) => sum + (chapter.priceMinor ?? 0), 0)
+    : null;
 
   return {
     id: definition.id,
@@ -757,7 +765,7 @@ function resolveJourney(
     sensoryProfile: definition.sensoryProfile,
     featured,
     totalDurationMinutes: last.endMinute - first.startMinute,
-    totalPriceMinor: chapters.reduce((sum, chapter) => sum + chapter.priceMinor, 0),
+    totalPriceMinor,
     timeSavedMinutes: chapters.reduce((sum, chapter) => sum + chapter.timeSavedMinutes, 0),
     currency: JOURNEY_CURRENCY,
     chapters,

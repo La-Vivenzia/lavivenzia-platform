@@ -49,31 +49,34 @@ export interface SlotWindow {
  * every pilot listing has an entry, so a new listing cannot silently vanish.
  */
 export const SLOT_FIT: Readonly<Record<string, readonly SlotWindow[]>> = {
-  "smaaash-vr-twilight-bowling-amanora": [{ earliest: at(12), latest: at(21, 30) }],
-  "mystery-rooms-escape-challenge-amanora": [{ earliest: at(11), latest: at(21) }],
-  "timezone-laser-tag-seasons-mall": [{ earliest: at(11), latest: at(21) }],
-  "effingut-brewhouse-craft-tasting-seasons": [{ earliest: at(17), latest: at(21) }],
-  "the-beer-cafe-global-taps-amanora": [{ earliest: at(17), latest: at(21, 30) }],
-  "agent-jacks-interactive-bidding-bar": [{ earliest: at(18), latest: at(20, 30) }],
-  "indimex-urban-lounge-seasons": [{ earliest: at(17), latest: at(22) }],
-  "third-wave-coffee-artisan-roastery-amanora": [{ earliest: at(8), latest: at(18, 30) }],
-  "the-flour-works-european-garden-brunch": [{ earliest: at(9), latest: at(20, 30) }],
-  "cafe-peter-korean-bingsu-and-ramen-hadapsar": [{ earliest: at(12), latest: at(21, 30) }],
-  "absolute-barbecues-wish-grill-seasons": [
-    { earliest: at(12), latest: at(14, 30) },
+  "smaaash-vr-bowling-amanora": [{ earliest: at(12), latest: at(21, 30) }],
+  "cafe-peter-ramen-bingsu-magarpatta": [{ earliest: at(9), latest: at(21, 30) }],
+  "spice-factory-rooftop-kharadi": [{ earliest: at(18), latest: at(21, 30) }],
+  "effingut-brewhouse-craft-tasting-koregaon-park": [{ earliest: at(17), latest: at(21) }],
+  "malaka-spice-courtyard-koregaon-park": [
+    { earliest: at(12, 30), latest: at(14, 30) },
     { earliest: at(19), latest: at(21, 30) },
   ],
-  "spice-factory-rooftop-cocktails-hadapsar": [{ earliest: at(18), latest: at(21) }],
-  "cinepolis-vip-luxury-cinema-seasons": [{ earliest: at(10), latest: at(21) }],
-  "o2-spa-aromatherapy-and-reflexology-seasons": [{ earliest: at(10), latest: at(20, 30) }],
-  "amanora-lake-sunset-walk-and-mindfulness": [{ earliest: at(17), latest: at(18) }],
-  "pottery-and-clay-wheel-workshop-magarpatta": [{ earliest: at(10), latest: at(17) }],
-  "hyatt-regency-brunch-wellness-viman-nagar": [{ earliest: at(11, 30), latest: at(13, 30) }],
-  "shizusan-dimsum-sushi-tasting-phoenix-marketcity": [
-    { earliest: at(12), latest: at(14, 30) },
+  "blue-tokai-pour-over-koregaon-park": [{ earliest: at(8), latest: at(19, 30) }],
+  "bai-mu-dan-tea-house-koregaon-park": [{ earliest: at(8, 30), latest: at(19, 30) }],
+  "mystery-rooms-escape-challenge-viman-nagar": [{ earliest: at(11, 30), latest: at(21, 30) }],
+  "conrad-spa-wellness-ritual-koregaon-park": [{ earliest: at(10), latest: at(20, 15) }],
+  "boteco-churrasco-grill-koregaon-park": [
+    { earliest: at(12, 30), latest: at(14, 30) },
     { earliest: at(19), latest: at(21, 30) },
   ],
-  "toit-brewery-craft-beer-tasting-kalyani-viman": [{ earliest: at(17), latest: at(21) }],
+  "toit-brewery-craft-tasting-kalyani-nagar": [{ earliest: at(17), latest: at(21) }],
+  "the-flour-works-garden-brunch-kalyani-nagar": [{ earliest: at(8, 30), latest: at(20, 30) }],
+  "cobbler-and-crew-craft-cocktails-kalyani-nagar": [{ earliest: at(18, 30), latest: at(21, 30) }],
+  "elephant-and-co-alfresco-kalyani-nagar": [{ earliest: at(17, 30), latest: at(21, 30) }],
+  "aasmana-rooftop-lounge-ritz-carlton-pune": [{ earliest: at(18), latest: at(21, 30) }],
+  "hyatt-regency-pune-14-brunch-viman-nagar": [{ earliest: at(13), latest: at(13, 30) }],
+  "shizusan-dimsum-sushi-phoenix-marketcity": [
+    { earliest: at(12), latest: at(14, 30) },
+    { earliest: at(19), latest: at(21) },
+  ],
+  "tattva-spa-aromatherapy-novotel-viman-nagar": [{ earliest: at(10, 30), latest: at(18, 30) }],
+  "timezone-arcade-bowling-phoenix-marketcity": [{ earliest: at(11, 30), latest: at(20, 30) }],
 };
 
 export const ITINERARY_RULES = {
@@ -247,7 +250,11 @@ function ineligibility(listing: PilotExperienceInput, partySize: number): string
   if (partySize < listing.minGuests || partySize > listing.maxGuests) {
     return `takes ${listing.minGuests}–${listing.maxGuests} guests`;
   }
-  if (!Number.isSafeInteger(listing.basePriceMinor) || listing.basePriceMinor <= 0) {
+  if (
+    listing.basePriceMinor === null ||
+    !Number.isSafeInteger(listing.basePriceMinor) ||
+    listing.basePriceMinor <= 0
+  ) {
     return "is priced on request";
   }
   return null;
@@ -548,6 +555,11 @@ export function assembleItinerary(
 
   const items: ItineraryStop[] = stops.map((stop) => {
     const { listing } = stop.candidate;
+    if (listing.basePriceMinor === null) {
+      throw new ItineraryDefinitionError(
+        `Scheduled stop "${listing.slug}" is missing a fixed price.`,
+      );
+    }
     return {
       slug: listing.slug,
       title: listing.title,

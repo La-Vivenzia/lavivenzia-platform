@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { PILOT_EXPERIENCES } from "@/data/pune-pilot";
+import { PILOT_EXPERIENCES, type PilotExperienceInput } from "@/data/pune-pilot";
 import { createPlanRepository } from "@/adapters/persistence/prisma/plan-repositories";
 import type { PrismaClient } from "@/lib/db";
 import { ConflictError, InternalError, NotFoundError, ValidationError } from "@/lib/errors";
@@ -19,10 +19,21 @@ import {
   type PlanReactionRecord,
 } from "@/modules/plans/types";
 
-const SLUG_BOWLING = "smaaash-vr-twilight-bowling-amanora";
-const SLUG_BREWERY = "effingut-brewhouse-craft-tasting-seasons";
-const SLUG_POTTERY = "pottery-and-clay-wheel-workshop-magarpatta";
-const SLUG_MYSTERY = "mystery-rooms-escape-challenge-amanora";
+const SLUG_BOWLING = "smaaash-vr-bowling-amanora";
+const SLUG_BREWERY = "effingut-brewhouse-craft-tasting-koregaon-park";
+const SLUG_CAFE = "blue-tokai-pour-over-koregaon-park";
+const SLUG_MYSTERY = "mystery-rooms-escape-challenge-viman-nagar";
+
+/**
+ * Test-only priced fixture catalogue used purely to exercise multi-stop evening
+ * plan scheduling while unverified production pilot listings remain null-priced.
+ */
+const PRICED_FIXTURE_CATALOGUE: readonly PilotExperienceInput[] = PILOT_EXPERIENCES.map(
+  (listing, idx) => ({
+    ...listing,
+    basePriceMinor: listing.basePriceMinor ?? 50_000 + idx * 10_000,
+  }),
+);
 
 function createInMemoryPlanRepo(): PlanRepository {
   const plans = new Map<string, PersistedPlanWithReactions>();
@@ -187,7 +198,7 @@ describe("A. Validation and input boundaries", () => {
     expect(() =>
       CreatePlanRequest.parse({
         preferences: prefs,
-        stopSlugs: [SLUG_BOWLING, SLUG_BREWERY, SLUG_POTTERY, SLUG_MYSTERY, "extra-slug"],
+        stopSlugs: [SLUG_BOWLING, SLUG_BREWERY, SLUG_CAFE, SLUG_MYSTERY, "extra-slug"],
       }),
     ).toThrow();
     expect(() =>
@@ -230,7 +241,10 @@ describe("A. Validation and input boundaries", () => {
 
 describe("B. Itinerary correctness and PlanService", () => {
   it("QA-B01: synthesizes and persists a shareable plan when stopSlugs is omitted", async () => {
-    const service = new PlanService({ repository: createInMemoryPlanRepo() });
+    const service = new PlanService({
+      repository: createInMemoryPlanRepo(),
+      catalogue: PRICED_FIXTURE_CATALOGUE,
+    });
     const parsed = CreatePlanRequest.parse({
       preferences: {
         intent: "Cocktails and games in Amanora",
@@ -254,7 +268,10 @@ describe("B. Itinerary correctness and PlanService", () => {
   });
 
   it("QA-B02: defaults title to 'Evening Plan' when both title and intent are absent", async () => {
-    const service = new PlanService({ repository: createInMemoryPlanRepo() });
+    const service = new PlanService({
+      repository: createInMemoryPlanRepo(),
+      catalogue: PRICED_FIXTURE_CATALOGUE,
+    });
     const parsed = CreatePlanRequest.parse({
       preferences: { partySize: 2, startTime: "18:00", endTime: "23:00", stops: 2 },
     });
@@ -265,7 +282,10 @@ describe("B. Itinerary correctness and PlanService", () => {
   });
 
   it("QA-B03: recomputes timings/prices deterministically on POST and GET", async () => {
-    const service = new PlanService({ repository: createInMemoryPlanRepo() });
+    const service = new PlanService({
+      repository: createInMemoryPlanRepo(),
+      catalogue: PRICED_FIXTURE_CATALOGUE,
+    });
     const parsed = CreatePlanRequest.parse({
       title: "Custom Amanora Night",
       preferences: { partySize: 2, startTime: "18:00", endTime: "23:00", stops: 2 },
@@ -287,7 +307,7 @@ describe("B. Itinerary correctness and PlanService", () => {
     }
   });
 
-  it("QA-B04: rejects unknown, duplicate, party-ineligible, out-of-window, and over-budget stops", () => {
+  it("QA-B04: rejects unknown, duplicate, unpriced, party-ineligible, out-of-window, and over-budget stops", () => {
     const prefs = ItineraryPreferences.parse({
       partySize: 2,
       startTime: "18:00",
@@ -295,12 +315,16 @@ describe("B. Itinerary correctness and PlanService", () => {
       stops: 2,
     });
 
-    expect(() => recomputePlanItinerary(prefs, ["does-not-exist"], PILOT_EXPERIENCES)).toThrow(
+    expect(() =>
+      recomputePlanItinerary(prefs, ["does-not-exist"], PRICED_FIXTURE_CATALOGUE),
+    ).toThrow(ValidationError);
+    expect(() =>
+      recomputePlanItinerary(prefs, [SLUG_BOWLING, SLUG_BOWLING], PRICED_FIXTURE_CATALOGUE),
+    ).toThrow(ValidationError);
+    // Unpriced production venue is rejected rather than scheduled at ₹0
+    expect(() => recomputePlanItinerary(prefs, [SLUG_BOWLING], PILOT_EXPERIENCES)).toThrow(
       ValidationError,
     );
-    expect(() =>
-      recomputePlanItinerary(prefs, [SLUG_BOWLING, SLUG_BOWLING], PILOT_EXPERIENCES),
-    ).toThrow(ValidationError);
 
     const tightPrefs = ItineraryPreferences.parse({
       partySize: 2,
@@ -308,7 +332,9 @@ describe("B. Itinerary correctness and PlanService", () => {
       endTime: "09:00",
       stops: 1,
     });
-    expect(() => recomputePlanItinerary(tightPrefs, [SLUG_BREWERY])).toThrow(ValidationError);
+    expect(() =>
+      recomputePlanItinerary(tightPrefs, [SLUG_BREWERY], PRICED_FIXTURE_CATALOGUE),
+    ).toThrow(ValidationError);
 
     const tinyBudget = ItineraryPreferences.parse({
       partySize: 2,
@@ -317,7 +343,9 @@ describe("B. Itinerary correctness and PlanService", () => {
       endTime: "23:00",
       stops: 1,
     });
-    expect(() => recomputePlanItinerary(tinyBudget, [SLUG_BREWERY])).toThrow(ValidationError);
+    expect(() =>
+      recomputePlanItinerary(tinyBudget, [SLUG_BREWERY], PRICED_FIXTURE_CATALOGUE),
+    ).toThrow(ValidationError);
 
     const ineligibleParty = ItineraryPreferences.parse({
       partySize: 12,
@@ -325,11 +353,16 @@ describe("B. Itinerary correctness and PlanService", () => {
       endTime: "18:00",
       stops: 1,
     });
-    expect(() => recomputePlanItinerary(ineligibleParty, [SLUG_POTTERY])).toThrow(ValidationError);
+    expect(() =>
+      recomputePlanItinerary(ineligibleParty, [SLUG_CAFE], PRICED_FIXTURE_CATALOGUE),
+    ).toThrow(ValidationError);
   });
 
   it("QA-B05: rejects unfulfillable synthesized preferences and returns partial status for fewer stops", async () => {
-    const service = new PlanService({ repository: createInMemoryPlanRepo() });
+    const service = new PlanService({
+      repository: createInMemoryPlanRepo(),
+      catalogue: PRICED_FIXTURE_CATALOGUE,
+    });
 
     await expect(
       service.createPlan(
@@ -357,7 +390,10 @@ describe("B. Itinerary correctness and PlanService", () => {
   });
 
   it("QA-B06: throws NotFoundError for unknown shareCode and tallies approved/swap_suggested reactions", async () => {
-    const service = new PlanService({ repository: createInMemoryPlanRepo() });
+    const service = new PlanService({
+      repository: createInMemoryPlanRepo(),
+      catalogue: PRICED_FIXTURE_CATALOGUE,
+    });
 
     await expect(service.getPlan("missing-code")).rejects.toThrow(NotFoundError);
     await expect(
@@ -397,7 +433,10 @@ describe("B. Itinerary correctness and PlanService", () => {
   });
 
   it("QA-B07: endTime '24:00' round-trips through getPlan without midnight wrap", async () => {
-    const service = new PlanService({ repository: createInMemoryPlanRepo() });
+    const service = new PlanService({
+      repository: createInMemoryPlanRepo(),
+      catalogue: PRICED_FIXTURE_CATALOGUE,
+    });
     const created = await service.createPlan(
       CreatePlanRequest.parse({
         preferences: { partySize: 2, startTime: "18:00", endTime: "24:00", stops: 2 },
@@ -418,13 +457,13 @@ describe("B. Itinerary correctness and PlanService", () => {
       stops: 2,
       exclude: [SLUG_BOWLING],
     });
-    expect(() => recomputePlanItinerary(prefs, [SLUG_BOWLING, SLUG_BREWERY])).toThrow(
-      ValidationError,
-    );
+    expect(() =>
+      recomputePlanItinerary(prefs, [SLUG_BOWLING, SLUG_BREWERY], PRICED_FIXTURE_CATALOGUE),
+    ).toThrow(ValidationError);
 
     const repo = createInMemoryPlanRepo();
     const findSpy = vi.spyOn(repo, "findByShareCode");
-    const service = new PlanService({ repository: repo });
+    const service = new PlanService({ repository: repo, catalogue: PRICED_FIXTURE_CATALOGUE });
     await expect(service.getPlan("../bad")).rejects.toThrow(ValidationError);
     await expect(
       service.reactToPlan("ab", ReactPlanRequest.parse({ voterName: "A", reaction: "approved" })),
@@ -447,7 +486,10 @@ describe("B. Itinerary correctness and PlanService", () => {
         };
       },
     };
-    const corruptService = new PlanService({ repository: corruptRepo });
+    const corruptService = new PlanService({
+      repository: corruptRepo,
+      catalogue: PRICED_FIXTURE_CATALOGUE,
+    });
     await expect(corruptService.getPlan("k9m2x7pq")).rejects.toThrow(InternalError);
   });
 
@@ -469,6 +511,7 @@ describe("B. Itinerary correctness and PlanService", () => {
     let idx = 0;
     const writer = new PlanService({
       repository: collisionRepo,
+      catalogue: PRICED_FIXTURE_CATALOGUE,
       generateShareCode: () => codes[idx++]!,
     });
     const created = await writer.createPlan(
@@ -488,7 +531,7 @@ describe("B. Itinerary correctness and PlanService", () => {
     expect(created.shareCode).toBe("freshCode678");
 
     // Simulate catalogue drift where the first stop was removed or priced out
-    const driftedCatalogue = PILOT_EXPERIENCES.filter((item) => item.slug !== SLUG_BOWLING);
+    const driftedCatalogue = PRICED_FIXTURE_CATALOGUE.filter((item) => item.slug !== SLUG_BOWLING);
     const driftedReader = new PlanService({
       repository: collisionRepo,
       catalogue: driftedCatalogue,
@@ -503,7 +546,10 @@ describe("B. Itinerary correctness and PlanService", () => {
         throw Object.assign(new Error("Unique constraint"), { code: "P2002" });
       },
     };
-    const failingWriter = new PlanService({ repository: alwaysCollideRepo });
+    const failingWriter = new PlanService({
+      repository: alwaysCollideRepo,
+      catalogue: PRICED_FIXTURE_CATALOGUE,
+    });
     await expect(
       failingWriter.createPlan(
         CreatePlanRequest.parse({
@@ -515,7 +561,10 @@ describe("B. Itinerary correctness and PlanService", () => {
   });
 
   it("QA-B10: enforces 100-reaction cap in PlanService fallback", async () => {
-    const service = new PlanService({ repository: createInMemoryPlanRepo() });
+    const service = new PlanService({
+      repository: createInMemoryPlanRepo(),
+      catalogue: PRICED_FIXTURE_CATALOGUE,
+    });
     const created = await service.createPlan(
       CreatePlanRequest.parse({
         preferences: { partySize: 2, startTime: "18:00", endTime: "23:00", stops: 2 },
@@ -537,7 +586,10 @@ describe("B. Itinerary correctness and PlanService", () => {
   });
 
   it("QA-B11: enforces stop-count consistency for matching, fewer, more, and empty stopSlugs", async () => {
-    const service = new PlanService({ repository: createInMemoryPlanRepo() });
+    const service = new PlanService({
+      repository: createInMemoryPlanRepo(),
+      catalogue: PRICED_FIXTURE_CATALOGUE,
+    });
 
     // Matching stop count -> planned with requestedStops === 2
     const exactPrefs = ItineraryPreferences.parse({
@@ -546,7 +598,11 @@ describe("B. Itinerary correctness and PlanService", () => {
       endTime: "23:00",
       stops: 2,
     });
-    const exact = recomputePlanItinerary(exactPrefs, [SLUG_BOWLING, SLUG_BREWERY]);
+    const exact = recomputePlanItinerary(
+      exactPrefs,
+      [SLUG_BOWLING, SLUG_BREWERY],
+      PRICED_FIXTURE_CATALOGUE,
+    );
     expect(exact.status).toBe("planned");
     expect(exact.requestedStops).toBe(2);
     if (exact.status === "planned") {
@@ -560,7 +616,11 @@ describe("B. Itinerary correctness and PlanService", () => {
       endTime: "23:00",
       stops: 3,
     });
-    const fewer = recomputePlanItinerary(fewerPrefs, [SLUG_BOWLING, SLUG_BREWERY]);
+    const fewer = recomputePlanItinerary(
+      fewerPrefs,
+      [SLUG_BOWLING, SLUG_BREWERY],
+      PRICED_FIXTURE_CATALOGUE,
+    );
     expect(fewer.status).toBe("partial");
     expect(fewer.requestedStops).toBe(3);
     if (fewer.status === "partial") {
@@ -569,20 +629,26 @@ describe("B. Itinerary correctness and PlanService", () => {
 
     // More stops than requested -> ValidationError
     expect(() =>
-      recomputePlanItinerary(exactPrefs, [SLUG_BOWLING, SLUG_BREWERY, SLUG_POTTERY]),
+      recomputePlanItinerary(
+        exactPrefs,
+        [SLUG_BOWLING, SLUG_BREWERY, SLUG_CAFE],
+        PRICED_FIXTURE_CATALOGUE,
+      ),
     ).toThrow(ValidationError);
     await expect(
       service.createPlan(
         CreatePlanRequest.parse({
           preferences: { partySize: 2, startTime: "18:00", endTime: "23:00", stops: 2 },
-          stopSlugs: [SLUG_BOWLING, SLUG_BREWERY, SLUG_POTTERY],
+          stopSlugs: [SLUG_BOWLING, SLUG_BREWERY, SLUG_CAFE],
         }),
         null,
       ),
     ).rejects.toThrow(ValidationError);
 
     // Empty stop list -> ValidationError
-    expect(() => recomputePlanItinerary(exactPrefs, [])).toThrow(ValidationError);
+    expect(() => recomputePlanItinerary(exactPrefs, [], PRICED_FIXTURE_CATALOGUE)).toThrow(
+      ValidationError,
+    );
   });
 
   it("QA-B12: formatPlanClock validates 0..1440 integer range and rejects corrupted clocks", async () => {
@@ -612,13 +678,16 @@ describe("B. Itinerary correctness and PlanService", () => {
         };
       },
     };
-    const service = new PlanService({ repository: corruptRepo });
+    const service = new PlanService({
+      repository: corruptRepo,
+      catalogue: PRICED_FIXTURE_CATALOGUE,
+    });
     await expect(service.getPlan("k9m2x7pq")).rejects.toThrow(InternalError);
   });
 
   it("QA-B13: PlanRepository exposes typed addReactionWithTally without runtime casts", async () => {
     const repo: PlanRepository = createInMemoryPlanRepo();
-    const service = new PlanService({ repository: repo });
+    const service = new PlanService({ repository: repo, catalogue: PRICED_FIXTURE_CATALOGUE });
     const created = await service.createPlan(
       CreatePlanRequest.parse({
         preferences: { partySize: 2, startTime: "18:00", endTime: "23:00", stops: 2 },

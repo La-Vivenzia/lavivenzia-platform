@@ -68,15 +68,19 @@ describe("curated journey collection", () => {
         expect(chapter.timeSavedMinutes).toBe(listing.curation.timeSavedMinutes);
         expect(chapter.privilege.confirmed).toBe(false);
       }
-      expect(journey.totalPriceMinor).toBe(
-        journey.chapters.reduce((sum, chapter) => sum + chapter.priceMinor, 0),
-      );
+      if (journey.chapters.every((chapter) => chapter.priceMinor !== null)) {
+        expect(journey.totalPriceMinor).toBe(
+          journey.chapters.reduce((sum, chapter) => sum + (chapter.priceMinor ?? 0), 0),
+        );
+      } else {
+        expect(journey.totalPriceMinor).toBeNull();
+      }
       expect(journey.timeSavedMinutes).toBe(
         journey.chapters.reduce((sum, chapter) => sum + chapter.timeSavedMinutes, 0),
       );
     }
-    // Pinned: the Starlit Romance is the ₹2,849 evening.
-    expect(findJourney("starlit-romance")!.totalPriceMinor).toBe(135000 + 149900);
+    // Unpriced acts keep the journey total null rather than a partial or estimated spend.
+    expect(findJourney("starlit-romance")!.totalPriceMinor).toBeNull();
   });
 
   it("tags every journey with known occasions, and every occasion is answered", () => {
@@ -89,14 +93,14 @@ describe("curated journey collection", () => {
   });
 
   it("finds a journey by id, and nothing for an unknown one", () => {
-    expect(findJourney("fast-fun-weekend")?.title).toBe("The Twilight Bowling & Bidding Sprint");
+    expect(findJourney("fast-fun-weekend")?.title).toBe("The Twilight Bowling & Rooftop Sprint");
     expect(findJourney("nope")).toBeUndefined();
   });
 
   it("refuses a transition that runs too long", () => {
     // Shortening the rooftop leaves the Starlit Romance a gap beyond the limit.
     const shorter = PILOT_EXPERIENCES.map((listing) =>
-      listing.slug === "spice-factory-rooftop-cocktails-hadapsar"
+      listing.slug === "aasmana-rooftop-lounge-ritz-carlton-pune"
         ? { ...listing, durationMinutes: 60 }
         : listing,
     );

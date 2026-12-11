@@ -411,7 +411,7 @@ export function findVibeMatches(
   let stretch: ConciergeResult["stretch"] = null;
 
   const ranked = catalogue.flatMap((listing) => {
-    if (listing.basePriceMinor <= 0) return [];
+    if (listing.basePriceMinor === null || listing.basePriceMinor <= 0) return [];
     if (partySize < listing.minGuests || partySize > listing.maxGuests) return [];
 
     const cravingWeight = cravingScore(listing, craving);

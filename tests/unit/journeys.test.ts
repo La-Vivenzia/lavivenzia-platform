@@ -14,9 +14,11 @@ import {
 import {
   CHAPTER_ROLES,
   JourneyDefinitionError,
+  listCuratedJourneys,
   listJourneys,
   resolveJourneys,
 } from "@/modules/journeys/data";
+import { SLOT_FIT } from "@/modules/itinerary/generator";
 
 const catalogue = new Map(PILOT_EXPERIENCES.map((listing) => [listing.slug, listing]));
 
@@ -50,24 +52,24 @@ describe("curated journeys", () => {
     );
     expect(venues).toEqual({
       "nocturne-epicurean": [
-        "third-wave-coffee-artisan-roastery-amanora",
-        "effingut-brewhouse-craft-tasting-seasons",
-        "spice-factory-rooftop-cocktails-hadapsar",
+        "blue-tokai-pour-over-koregaon-park",
+        "effingut-brewhouse-craft-tasting-koregaon-park",
+        "cobbler-and-crew-craft-cocktails-kalyani-nagar",
       ],
       "adrenaline-pulse": [
-        "mystery-rooms-escape-challenge-amanora",
-        "smaaash-vr-twilight-bowling-amanora",
-        "the-beer-cafe-global-taps-amanora",
+        "mystery-rooms-escape-challenge-viman-nagar",
+        "smaaash-vr-bowling-amanora",
+        "spice-factory-rooftop-kharadi",
       ],
       "mindful-sanctuary": [
-        "amanora-lake-sunset-walk-and-mindfulness",
-        "o2-spa-aromatherapy-and-reflexology-seasons",
-        "the-flour-works-european-garden-brunch",
+        "bai-mu-dan-tea-house-koregaon-park",
+        "conrad-spa-wellness-ritual-koregaon-park",
+        "the-flour-works-garden-brunch-kalyani-nagar",
       ],
       "grand-date-night": [
-        "the-flour-works-european-garden-brunch",
-        "cinepolis-vip-luxury-cinema-seasons",
-        "absolute-barbecues-wish-grill-seasons",
+        "the-flour-works-garden-brunch-kalyani-nagar",
+        "malaka-spice-courtyard-koregaon-park",
+        "aasmana-rooftop-lounge-ritz-carlton-pune",
       ],
     });
   });
@@ -84,16 +86,51 @@ describe("curated journeys", () => {
     }
   });
 
-  it("totals the combined per-person price as the sum of chapter prices", () => {
+  it("sets totalPriceMinor to null whenever any chapter is unpriced, and sums when all are priced", () => {
     for (const journey of journeys) {
-      const sum = journey.chapters.reduce((total, chapter) => total + chapter.priceMinor, 0);
-      expect(journey.totalPriceMinor).toBe(sum);
-      expect(Number.isInteger(journey.totalPriceMinor)).toBe(true);
+      const allPriced = journey.chapters.every((chapter) => chapter.priceMinor !== null);
+      if (allPriced) {
+        const sum = journey.chapters.reduce(
+          (total, chapter) => total + (chapter.priceMinor ?? 0),
+          0,
+        );
+        expect(journey.totalPriceMinor).toBe(sum);
+      } else {
+        expect(journey.totalPriceMinor).toBeNull();
+      }
       expect(journey.currency).toBe("INR");
     }
-    // Pinned once, so a catalogue reprice is a visible change here.
-    const nocturne = journeys.find((journey) => journey.id === "nocturne-epicurean")!;
-    expect(nocturne.totalPriceMinor).toBe(45000 + 149900 + 135000);
+
+    // Test-only priced catalogue copy verifies exact integer summation without partial sums.
+    const testPricedCatalogue: PilotExperienceInput[] = PILOT_EXPERIENCES.map((listing, idx) => ({
+      ...listing,
+      pricingUnit: "PER_PERSON",
+      basePriceMinor: listing.basePriceMinor ?? (idx + 1) * 25_000,
+    }));
+    const resolvedPriced = resolveJourneys(testPricedCatalogue);
+    for (const journey of resolvedPriced) {
+      const expectedSum = journey.chapters.reduce(
+        (total, chapter) => total + (chapter.priceMinor ?? 0),
+        0,
+      );
+      expect(journey.totalPriceMinor).toBe(expectedSum);
+      expect(Number.isInteger(journey.totalPriceMinor)).toBe(true);
+    }
+  });
+
+  it("places every curated journey chapter within its venue's SLOT_FIT operating window", () => {
+    for (const journey of listCuratedJourneys()) {
+      for (const chapter of journey.chapters) {
+        const windows = SLOT_FIT[chapter.experienceSlug];
+        expect(windows, chapter.experienceSlug).toBeDefined();
+        expect(
+          windows!.some(
+            (slot) => chapter.startMinute >= slot.earliest && chapter.startMinute <= slot.latest,
+          ),
+          `${journey.id}:${chapter.experienceSlug}@${chapter.startMinute}`,
+        ).toBe(true);
+      }
+    }
   });
 
   it("runs chapters in order without overlap, and measures the whole evening", () => {
@@ -120,14 +157,14 @@ describe("curated journeys", () => {
 
   it("refuses a journey that names a listing missing from the catalogue", () => {
     const withoutEffingut = PILOT_EXPERIENCES.filter(
-      (listing) => listing.slug !== "effingut-brewhouse-craft-tasting-seasons",
+      (listing) => listing.slug !== "effingut-brewhouse-craft-tasting-koregaon-park",
     );
     expect(() => resolveJourneys(withoutEffingut)).toThrow(JourneyDefinitionError);
   });
 
-  it("refuses to sum a chapter that is priced per group", () => {
+  it("refuses to sum a priced chapter that is priced per group", () => {
     const grouped: PilotExperienceInput[] = PILOT_EXPERIENCES.map((listing) =>
-      listing.slug === "cinepolis-vip-luxury-cinema-seasons"
+      listing.slug === "conrad-spa-wellness-ritual-koregaon-park"
         ? { ...listing, pricingUnit: "PER_GROUP" }
         : listing,
     );
@@ -136,7 +173,7 @@ describe("curated journeys", () => {
 
   it("refuses a chapter that would overlap the one before it", () => {
     const longer = PILOT_EXPERIENCES.map((listing) =>
-      listing.slug === "mystery-rooms-escape-challenge-amanora"
+      listing.slug === "mystery-rooms-escape-challenge-viman-nagar"
         ? { ...listing, durationMinutes: 240 }
         : listing,
     );

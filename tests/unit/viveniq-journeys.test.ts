@@ -9,6 +9,7 @@ import {
   composeJourneyLead,
   detectOccasion,
   selectJourneys,
+  toVivenIQJourney,
 } from "@/modules/viveniq/journeys";
 import { seenJourneyKey } from "@/modules/viveniq/options";
 import { VivenIQService, acceptReply } from "@/modules/viveniq/service";
@@ -143,7 +144,14 @@ describe("VivenIQ experience curation mode", () => {
     expect(first.acts.map((act) => act.slug)).toEqual(
       source.chapters.map((chapter) => chapter.experienceSlug),
     );
-    expect(first.priceLabel).toContain("/ person");
+    if (source.totalPriceMinor === null) {
+      expect(first.priceLabel).toBeNull();
+    } else {
+      expect(first.priceLabel).toContain("/ person");
+    }
+    expect(toVivenIQJourney({ ...source, totalPriceMinor: 250_000 }, new Map()).priceLabel).toBe(
+      "₹2,500 / person",
+    );
     for (const act of first.acts) {
       expect(act.coverUrl).toBe(`https://images.unsplash.com/${act.slug}`);
       expect(act.privilegeConfirmed).toBe(false);

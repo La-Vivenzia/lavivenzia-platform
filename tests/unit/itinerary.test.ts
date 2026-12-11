@@ -32,7 +32,40 @@ import {
   type ItineraryResult,
 } from "@/modules/itinerary/types";
 
-const catalogue = new Map(PILOT_EXPERIENCES.map((listing) => [listing.slug, listing]));
+const rawCatalogue = new Map(PILOT_EXPERIENCES.map((listing) => [listing.slug, listing]));
+
+/**
+ * Test-only priced fixture catalogue for exercising multi-stop scheduling,
+ * budget caps, and swaps while 16 production pilot venues remain null-priced.
+ * Never exported or used outside unit tests.
+ */
+const TEST_FIXTURE_PRICES_MINOR: Readonly<Record<string, number>> = {
+  "blue-tokai-pour-over-koregaon-park": 42_000,
+  "bai-mu-dan-tea-house-koregaon-park": 45_000,
+  "cafe-peter-ramen-bingsu-magarpatta": 55_000,
+  "timezone-arcade-bowling-phoenix-marketcity": 85_000,
+  "smaaash-vr-bowling-amanora": 95_000,
+  "the-flour-works-garden-brunch-kalyani-nagar": 110_000,
+  "spice-factory-rooftop-kharadi": 135_000,
+  "elephant-and-co-alfresco-kalyani-nagar": 140_000,
+  "toit-brewery-craft-tasting-kalyani-nagar": 145_000,
+  "effingut-brewhouse-craft-tasting-koregaon-park": 149_900,
+  "cobbler-and-crew-craft-cocktails-kalyani-nagar": 160_000,
+  "boteco-churrasco-grill-koregaon-park": 175_000,
+  "aasmana-rooftop-lounge-ritz-carlton-pune": 220_000,
+  "hyatt-regency-pune-14-brunch-viman-nagar": 275_000,
+  "shizusan-dimsum-sushi-phoenix-marketcity": 280_000,
+  "malaka-spice-courtyard-koregaon-park": 320_000,
+};
+
+const PRICED_FIXTURE_CATALOGUE: readonly PilotExperienceInput[] = PILOT_EXPERIENCES.map(
+  (listing) => ({
+    ...listing,
+    basePriceMinor: listing.basePriceMinor ?? TEST_FIXTURE_PRICES_MINOR[listing.slug] ?? 100_000,
+  }),
+);
+
+const catalogue = new Map(PRICED_FIXTURE_CATALOGUE.map((listing) => [listing.slug, listing]));
 const prefs = (input: Record<string, unknown> = {}) => ItineraryPreferences.parse(input);
 
 function planOf(result: ItineraryResult): Itinerary {
@@ -209,24 +242,24 @@ describe("scheduling primitives", () => {
 
   it("rounds transfers up to five minutes and switches to a ride when far", () => {
     const near = transferBetween(
-      catalogue.get("smaaash-vr-twilight-bowling-amanora")!,
-      catalogue.get("mystery-rooms-escape-challenge-amanora")!,
+      catalogue.get("mystery-rooms-escape-challenge-viman-nagar")!,
+      catalogue.get("tattva-spa-aromatherapy-novotel-viman-nagar")!,
     );
     expect(near.mode).toBe("walk");
     expect(near.minutes % 5).toBe(0);
     expect(near.minutes).toBeGreaterThanOrEqual(ITINERARY_RULES.walkSettleMinutes);
 
     const far: PilotExperienceInput = {
-      ...catalogue.get("smaaash-vr-twilight-bowling-amanora")!,
+      ...catalogue.get("smaaash-vr-bowling-amanora")!,
       latitude: 18.6,
     };
-    const ride = transferBetween(catalogue.get("smaaash-vr-twilight-bowling-amanora")!, far);
+    const ride = transferBetween(catalogue.get("smaaash-vr-bowling-amanora")!, far);
     expect(ride.mode).toBe("ride");
     expect(ride.minutes % 5).toBe(0);
   });
 
   it("waits for a listing's slot rather than starting it out of hours", () => {
-    const placed = placeStop(candidate("amanora-lake-sunset-walk-and-mindfulness"), null, {
+    const placed = placeStop(candidate("effingut-brewhouse-craft-tasting-koregaon-park"), null, {
       startMinute: 14 * 60,
       endMinute: 22 * 60,
     });
@@ -234,7 +267,7 @@ describe("scheduling primitives", () => {
   });
 
   it("uses a later window when the first has passed", () => {
-    const placed = placeStop(candidate("absolute-barbecues-wish-grill-seasons"), null, {
+    const placed = placeStop(candidate("boteco-churrasco-grill-koregaon-park"), null, {
       startMinute: 16 * 60,
       endMinute: 23 * 60,
     });
@@ -243,30 +276,37 @@ describe("scheduling primitives", () => {
 
   it("refuses a stop that would overrun the window or idle too long", () => {
     expect(
-      placeStop(candidate("agent-jacks-interactive-bidding-bar"), null, {
+      placeStop(candidate("spice-factory-rooftop-kharadi"), null, {
         startMinute: 20 * 60,
-        endMinute: 22 * 60,
+        endMinute: 21 * 60 + 30,
       }),
     ).toBeNull();
 
-    const coffee = placeStop(candidate("third-wave-coffee-artisan-roastery-amanora"), null, {
+    const coffee = placeStop(candidate("blue-tokai-pour-over-koregaon-park"), null, {
       startMinute: 9 * 60,
       endMinute: 24 * 60,
     })!;
     // Coffee ends 10:30; the rooftop opens at 18:00 — far past the idle allowance.
     expect(
-      placeStop(candidate("spice-factory-rooftop-cocktails-hadapsar"), coffee, {
+      placeStop(candidate("spice-factory-rooftop-kharadi"), coffee, {
         startMinute: 9 * 60,
         endMinute: 24 * 60,
       }),
     ).toBeNull();
   });
 
-  it("excludes a listing whose guest range does not take the party", () => {
+  it("excludes a listing whose catalogue price is null or whose guest range does not take the party", () => {
+    expect(
+      toCandidate(
+        rawCatalogue.get("smaaash-vr-bowling-amanora")!,
+        { partySize: 2 },
+        interpretation,
+      ),
+    ).toBeNull();
     // The spa takes at most two.
     expect(
       toCandidate(
-        catalogue.get("o2-spa-aromatherapy-and-reflexology-seasons")!,
+        catalogue.get("conrad-spa-wellness-ritual-koregaon-park")!,
         { partySize: 3 },
         interpretation,
       ),
@@ -275,8 +315,8 @@ describe("scheduling primitives", () => {
 
   it("catches an out-of-order plan in the chronology check", () => {
     const window = { startMinute: 16 * 60, endMinute: 24 * 60 };
-    const first = placeStop(candidate("timezone-laser-tag-seasons-mall"), null, window)!;
-    const second = placeStop(candidate("indimex-urban-lounge-seasons"), first, window)!;
+    const first = placeStop(candidate("timezone-arcade-bowling-phoenix-marketcity"), null, window)!;
+    const second = placeStop(candidate("toit-brewery-craft-tasting-kalyani-nagar"), first, window)!;
     const tampered: ScheduledStop = {
       ...second,
       startMinute: first.startMinute,
@@ -288,8 +328,11 @@ describe("scheduling primitives", () => {
 
   it("orders plans by length, then coverage, then relevance, then a stable key", () => {
     const window = { startMinute: 16 * 60, endMinute: 24 * 60 };
-    const one = [placeStop(candidate("timezone-laser-tag-seasons-mall"), null, window)!];
-    const two = [...one, placeStop(candidate("indimex-urban-lounge-seasons"), one[0]!, window)!];
+    const one = [placeStop(candidate("timezone-arcade-bowling-phoenix-marketcity"), null, window)!];
+    const two = [
+      ...one,
+      placeStop(candidate("toit-brewery-craft-tasting-kalyani-nagar"), one[0]!, window)!,
+    ];
     expect(comparePlans(scorePlan(two), scorePlan(one))).toBeLessThan(0);
     expect(comparePlans(scorePlan(one), scorePlan(one))).toBe(0);
   });
@@ -303,7 +346,7 @@ describe("scheduling primitives", () => {
 describe("synthesis", () => {
   it("plans the requested number of stops, soundly", () => {
     const preferences = prefs({ intent: "gaming then rooftop cocktails" });
-    const result = synthesizeItinerary(preferences);
+    const result = synthesizeItinerary(preferences, PRICED_FIXTURE_CATALOGUE);
     expect(result.status).toBe("planned");
     const itinerary = planOf(result);
     expect(itinerary.stops).toHaveLength(3);
@@ -312,10 +355,10 @@ describe("synthesis", () => {
   });
 
   it("puts what was asked for in the plan", () => {
-    const itinerary = planOf(synthesizeItinerary(prefs({ intent: "rooftop cocktails" })));
-    expect(itinerary.stops.map((stop) => stop.slug)).toContain(
-      "spice-factory-rooftop-cocktails-hadapsar",
+    const itinerary = planOf(
+      synthesizeItinerary(prefs({ intent: "rooftop cocktails" }), PRICED_FIXTURE_CATALOGUE),
     );
+    expect(itinerary.stops.map((stop) => stop.slug)).toContain("spice-factory-rooftop-kharadi");
     const rooftop = itinerary.stops.find((stop) => stop.slug.startsWith("spice-factory"))!;
     expect(rooftop.matched).toEqual(expect.arrayContaining(["rooftop", "cocktails"]));
     expect(rooftop.why).toMatch(/^For /);
@@ -323,24 +366,28 @@ describe("synthesis", () => {
 
   it("is deterministic", () => {
     const preferences = prefs({ moods: ["gaming", "nightlife"], partySize: 4 });
-    expect(synthesizeItinerary(preferences)).toEqual(synthesizeItinerary(preferences));
+    expect(synthesizeItinerary(preferences, PRICED_FIXTURE_CATALOGUE)).toEqual(
+      synthesizeItinerary(preferences, PRICED_FIXTURE_CATALOGUE),
+    );
   });
 
   it("is independent of catalogue order", () => {
     const preferences = prefs({ moods: ["cafe"], startTime: "10:00", endTime: "18:00" });
-    const reversed = [...PILOT_EXPERIENCES].reverse();
-    expect(synthesizeItinerary(preferences, reversed)).toEqual(synthesizeItinerary(preferences));
+    const reversed = [...PRICED_FIXTURE_CATALOGUE].reverse();
+    expect(synthesizeItinerary(preferences, reversed)).toEqual(
+      synthesizeItinerary(preferences, PRICED_FIXTURE_CATALOGUE),
+    );
   });
 
   it("holds the budget exactly, for the whole party", () => {
     const preferences = prefs({ budgetPerPersonRupees: 1500, partySize: 3 });
-    const result = synthesizeItinerary(preferences);
+    const result = synthesizeItinerary(preferences, PRICED_FIXTURE_CATALOGUE);
     expectSound(planOf(result), preferences);
   });
 
   it("returns a partial plan with a reason when the budget only covers some stops", () => {
     const preferences = prefs({ budgetPerPersonRupees: 900, startTime: "16:00", endTime: "20:00" });
-    const result = synthesizeItinerary(preferences);
+    const result = synthesizeItinerary(preferences, PRICED_FIXTURE_CATALOGUE);
     expect(result.status).toBe("partial");
     if (result.status !== "partial") return;
     expect(result.itinerary.stops.length).toBeLessThan(3);
@@ -349,12 +396,16 @@ describe("synthesis", () => {
   });
 
   it("says why when nothing fits", () => {
-    const tooPoor = synthesizeItinerary(prefs({ budgetPerPersonRupees: 100 }));
+    const tooPoor = synthesizeItinerary(
+      prefs({ budgetPerPersonRupees: 100 }),
+      PRICED_FIXTURE_CATALOGUE,
+    );
     expect(tooPoor.status).toBe("unfulfillable");
     if (tooPoor.status === "unfulfillable") expect(tooPoor.reason).toMatch(/₹100 each/);
 
     const everythingExcluded = synthesizeItinerary(
-      prefs({ exclude: PILOT_EXPERIENCES.slice(0, 32).map((listing) => listing.slug) }),
+      prefs({ exclude: PRICED_FIXTURE_CATALOGUE.slice(0, 32).map((listing) => listing.slug) }),
+      PRICED_FIXTURE_CATALOGUE,
     );
     expect(everythingExcluded.status).toBe("unfulfillable");
   });
@@ -363,11 +414,14 @@ describe("synthesis", () => {
     const preferences = prefs({
       moods: ["spa"],
       partySize: 4,
-      exclude: ["amanora-lake-sunset-walk-and-mindfulness"],
+      exclude: ["bai-mu-dan-tea-house-koregaon-park"],
     });
-    const slugs = planOf(synthesizeItinerary(preferences)).stops.map((stop) => stop.slug);
-    expect(slugs).not.toContain("amanora-lake-sunset-walk-and-mindfulness");
-    expect(slugs).not.toContain("o2-spa-aromatherapy-and-reflexology-seasons");
+    const slugs = planOf(synthesizeItinerary(preferences, PRICED_FIXTURE_CATALOGUE)).stops.map(
+      (stop) => stop.slug,
+    );
+    expect(slugs).not.toContain("bai-mu-dan-tea-house-koregaon-park");
+    expect(slugs).not.toContain("conrad-spa-wellness-ritual-koregaon-park");
+    expect(slugs).not.toContain("tattva-spa-aromatherapy-novotel-viman-nagar");
   });
 
   it("stays sound across a sweep of preferences", () => {
@@ -379,7 +433,7 @@ describe("synthesis", () => {
       ] as const) {
         for (const stops of [1, 2, 4]) {
           const preferences = prefs({ partySize, startTime, endTime, stops });
-          const result = synthesizeItinerary(preferences);
+          const result = synthesizeItinerary(preferences, PRICED_FIXTURE_CATALOGUE);
           if (result.status !== "unfulfillable") expectSound(result.itinerary, preferences);
         }
       }
@@ -389,11 +443,15 @@ describe("synthesis", () => {
 
 describe("swap", () => {
   const preferences = prefs({ intent: "gaming then rooftop cocktails" });
-  const original = planOf(synthesizeItinerary(preferences));
+  const original = planOf(synthesizeItinerary(preferences, PRICED_FIXTURE_CATALOGUE));
   const slugs = original.stops.map((stop) => stop.slug);
 
   it("replaces only the chosen stop and keeps the rest in order", () => {
-    const result = swapItineraryStop(preferences, { stops: slugs, index: 1 });
+    const result = swapItineraryStop(
+      preferences,
+      { stops: slugs, index: 1 },
+      PRICED_FIXTURE_CATALOGUE,
+    );
     const swapped = planOf(result);
     expect(result.swappedOut).toBe(slugs[1]);
     expect(swapped.stops).toHaveLength(slugs.length);
@@ -409,39 +467,53 @@ describe("swap", () => {
         preferences: { intent: "gaming then rooftop cocktails" },
         swap: { stops: slugs, index: 0 },
       }),
+      PRICED_FIXTURE_CATALOGUE,
     );
     expect(viaRequest.swappedOut).toBe(slugs[0]);
   });
 
   it("reports, rather than fails, when nothing else fits the slot", () => {
     const tight = prefs({ startTime: "17:00", endTime: "18:30", stops: 1, moods: ["peaceful"] });
-    const plan = planOf(synthesizeItinerary(tight));
+    const plan = planOf(synthesizeItinerary(tight, PRICED_FIXTURE_CATALOGUE));
     const result = swapItineraryStop(
-      { ...tight, exclude: PILOT_EXPERIENCES.map((listing) => listing.slug) },
+      { ...tight, exclude: PRICED_FIXTURE_CATALOGUE.map((listing) => listing.slug) },
       { stops: plan.stops.map((stop) => stop.slug), index: 0 },
+      PRICED_FIXTURE_CATALOGUE,
     );
     expect(result.status).toBe("unfulfillable");
     if (result.status === "unfulfillable") expect(result.reason).toMatch(/unchanged/);
   });
 
   it("rejects an unknown listing, a duplicate or a missing position", () => {
-    expect(() => swapItineraryStop(preferences, { stops: ["not-a-listing"], index: 0 })).toThrow(
-      ValidationError,
-    );
     expect(() =>
-      swapItineraryStop(preferences, { stops: [slugs[0]!, slugs[0]!], index: 0 }),
+      swapItineraryStop(
+        preferences,
+        { stops: ["not-a-listing"], index: 0 },
+        PRICED_FIXTURE_CATALOGUE,
+      ),
     ).toThrow(ValidationError);
-    expect(() => swapItineraryStop(preferences, { stops: slugs, index: 3 })).toThrow(
-      ValidationError,
-    );
+    expect(() =>
+      swapItineraryStop(
+        preferences,
+        { stops: [slugs[0]!, slugs[0]!], index: 0 },
+        PRICED_FIXTURE_CATALOGUE,
+      ),
+    ).toThrow(ValidationError);
+    expect(() =>
+      swapItineraryStop(preferences, { stops: slugs, index: 3 }, PRICED_FIXTURE_CATALOGUE),
+    ).toThrow(ValidationError);
   });
 
   it("rejects a plan that no longer fits the party", () => {
     expect(() =>
-      swapItineraryStop(prefs({ partySize: 3 }), {
-        stops: ["o2-spa-aromatherapy-and-reflexology-seasons", slugs[0]!],
-        index: 1,
-      }),
+      swapItineraryStop(
+        prefs({ partySize: 3 }),
+        {
+          stops: ["conrad-spa-wellness-ritual-koregaon-park", slugs[0]!],
+          index: 1,
+        },
+        PRICED_FIXTURE_CATALOGUE,
+      ),
     ).toThrow(/no longer fits/);
   });
 });
