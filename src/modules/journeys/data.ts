@@ -180,7 +180,7 @@ const FEATURED_DEFINITIONS: readonly JourneyDefinition[] = [
     id: "adrenaline-pulse",
     title: "The Adrenaline Pulse",
     mood: "Thrilling",
-    tagline: "Crack the code, own the lanes, then toast the win.",
+    tagline: "Laser tag to warm up, own the twilight lanes, then toast the win.",
     occasions: ["celebration", "weekend"],
     sensoryProfile: {
       acousticDecibels: 82,
@@ -192,11 +192,11 @@ const FEATURED_DEFINITIONS: readonly JourneyDefinition[] = [
     chapters: [
       {
         role: "prelude",
-        experienceSlug: "mystery-rooms-escape-challenge-amanora",
-        startMinute: at(16, 0),
+        experienceSlug: "timezone-laser-tag-seasons-mall",
+        startMinute: at(15, 30),
         privilege: {
-          title: "Bonus clue token",
-          detail: "One extra hint from the game master, held back for when the clock is tight.",
+          title: "Private arena round",
+          detail: "One round with the laser tag arena held for your party alone.",
           confirmed: false,
         },
       },

@@ -55,7 +55,7 @@ describe("curated journeys", () => {
         "spice-factory-rooftop-cocktails-hadapsar",
       ],
       "adrenaline-pulse": [
-        "mystery-rooms-escape-challenge-amanora",
+        "timezone-laser-tag-seasons-mall",
         "smaaash-vr-twilight-bowling-amanora",
         "the-beer-cafe-global-taps-amanora",
       ],
@@ -136,7 +136,7 @@ describe("curated journeys", () => {
 
   it("refuses a chapter that would overlap the one before it", () => {
     const longer = PILOT_EXPERIENCES.map((listing) =>
-      listing.slug === "mystery-rooms-escape-challenge-amanora"
+      listing.slug === "smaaash-vr-twilight-bowling-amanora"
         ? { ...listing, durationMinutes: 240 }
         : listing,
     );

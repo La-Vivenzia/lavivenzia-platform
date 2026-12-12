@@ -102,19 +102,19 @@ export const PILOT_EXPERIENCES: readonly PilotExperienceInput[] = [
     altText: "Vibrant neon twilight bowling alley and arcade gaming lounge at Smaaash Amanora",
   },
   {
-    slug: "mystery-rooms-escape-challenge-amanora",
-    title: "Mystery Rooms: 60-Minute Real-Life Escape Room Odyssey",
+    slug: "mystery-rooms-escape-challenge-viman-nagar",
+    title: "Mystery Rooms: 60-Minute Real-Life Escape Room Odyssey (Viman Nagar)",
     summary:
-      "High-stakes escape room mission: decipher cryptograms, solve hidden mechanisms, and break out before the timer ends.",
+      "High-stakes escape room mission in Viman Nagar: decipher cryptograms, solve hidden mechanisms, and break out before the timer ends.",
     description:
-      "An intense team puzzle adventure where you are locked in a meticulously designed themed room with one hour to escape. Choose between bomb defusal, haunted cabin mysteries, or high-security prison breaks. Every drawer, painting, and sound cue is a potential key.",
+      "An intense team puzzle adventure at Nyati Empress in Viman Nagar, where you are locked in a meticulously designed themed room with one hour to escape. Choose between bomb defusal, haunted cabin mysteries, or high-security prison breaks. Every drawer, painting, and sound cue is a potential key.",
     categoryKey: "adventure",
-    addressLine: "Amanora Town Centre, Opposite Central Courtyard, Hadapsar",
+    addressLine: "2nd Floor, A Wing, Nyati Empress, Viman Nagar Road, Clover Park, Pune 411014",
     city: "Pune",
     region: "Maharashtra",
-    postalCode: "411028",
-    latitude: 18.517456,
-    longitude: 73.933987,
+    postalCode: "411014",
+    latitude: 18.5635,
+    longitude: 73.9181,
     durationMinutes: 60,
     minGuests: 2,
     maxGuests: 8,
@@ -141,9 +141,8 @@ export const PILOT_EXPERIENCES: readonly PilotExperienceInput[] = [
       timeSavedMinutes: 35,
     },
     coverImageKey:
-      "https://images.unsplash.com/photo-1518709268805-4e9042af9f23?auto=format&fit=crop&w=1600&q=80",
-    altText:
-      "Immersive escape room puzzle chamber with mysterious mechanisms at Mystery Rooms Amanora",
+      "https://images.unsplash.com/photo-1584985429926-08867327d3a6?auto=format&fit=crop&w=1600&q=80",
+    altText: "Vintage iron skeleton key evoking a puzzle-solving escape room challenge",
   },
   {
     slug: "timezone-laser-tag-seasons-mall",

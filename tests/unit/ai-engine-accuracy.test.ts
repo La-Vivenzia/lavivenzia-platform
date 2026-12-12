@@ -150,7 +150,7 @@ describe("Golden VivenIQ Accuracy Benchmark (20 scenarios over live Pune Pilot C
       message: "bowling and VR arcade games for 6 friends",
       expectedAnySlugs: [
         "smaaash-vr-twilight-bowling-amanora",
-        "mystery-rooms-escape-challenge-amanora",
+        "mystery-rooms-escape-challenge-viman-nagar",
         "timezone-laser-tag-seasons-mall",
       ],
       requiredPartySize: 6,

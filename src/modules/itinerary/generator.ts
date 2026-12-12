@@ -50,7 +50,7 @@ export interface SlotWindow {
  */
 export const SLOT_FIT: Readonly<Record<string, readonly SlotWindow[]>> = {
   "smaaash-vr-twilight-bowling-amanora": [{ earliest: at(12), latest: at(21, 30) }],
-  "mystery-rooms-escape-challenge-amanora": [{ earliest: at(11), latest: at(21) }],
+  "mystery-rooms-escape-challenge-viman-nagar": [{ earliest: at(11), latest: at(21) }],
   "timezone-laser-tag-seasons-mall": [{ earliest: at(11), latest: at(21) }],
   "effingut-brewhouse-craft-tasting-seasons": [{ earliest: at(17), latest: at(21) }],
   "the-beer-cafe-global-taps-amanora": [{ earliest: at(17), latest: at(21, 30) }],
