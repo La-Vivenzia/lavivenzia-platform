@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 
 import { ApiError, api } from "@/lib/api-client";
+import type { CreatePlanResponse } from "@/modules/plans/types";
 import { cn } from "@/lib/cn";
 import {
   VIVENIQ_LIMITS,
@@ -779,25 +780,71 @@ function BespokeEveningCard({
   readonly plan: VivenIQEveningPlan;
   readonly onSelectStop: (slug: string) => void;
 }) {
-  const [copied, setCopied] = useState(false);
+  const [shareCode, setShareCode] = useState<string | null>(null);
+  const [sharing, setSharing] = useState(false);
+  const [shareFeedback, setShareFeedback] = useState<"idle" | "copied" | "shared">("idle");
+  const [shareError, setShareError] = useState<string | null>(null);
 
-  async function copyPlanBrief() {
-    const lines = [
-      `La Vivenzia — ${plan.title}`,
-      `${plan.corridorLabel} · ${plan.acousticArcLabel}`,
-      "",
-      ...plan.stops.map(
-        (s) =>
-          `Act ${s.order} (~${s.startTimeLabel} · ${s.durationLabel}): ${s.title}${s.priceLabel ? ` (${s.priceLabel})` : ""} — ${s.acousticLabel}`,
-      ),
-      plan.totalPriceLabel ? `\nEstimated combined total: ${plan.totalPriceLabel}` : "",
-    ].filter(Boolean);
+  async function shareOrCopyPlanUrl(code: string) {
+    const shareUrl = `${window.location.origin}/plan/${code}`;
+    if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
+      try {
+        await navigator.share({ title: `${plan.title} — La Vivenzia`, url: shareUrl });
+        setShareFeedback("shared");
+        setTimeout(() => setShareFeedback("idle"), 2400);
+        return;
+      } catch (error) {
+        if (error instanceof Error && error.name === "AbortError") return;
+      }
+    }
+
     try {
-      await navigator.clipboard.writeText(lines.join("\n"));
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2400);
+      await navigator.clipboard.writeText(shareUrl);
+      setShareFeedback("copied");
+      setTimeout(() => setShareFeedback("idle"), 2400);
     } catch {
-      // Clipboard unavailable outside secure origin.
+      // Clipboard unavailable outside secure origin; user still gets the "Open shared plan" link.
+    }
+  }
+
+  async function handleSharePlan() {
+    if (sharing) return;
+    setShareError(null);
+
+    if (shareCode) {
+      await shareOrCopyPlanUrl(shareCode);
+      return;
+    }
+
+    const partyMatch = /\b(\d+)\b/.exec(plan.partyLabel);
+    const parsedParty = partyMatch ? Number(partyMatch[1]) : 2;
+    const partySize =
+      Number.isInteger(parsedParty) && parsedParty >= 1 && parsedParty <= 12 ? parsedParty : 2;
+
+    setSharing(true);
+    try {
+      const created = await api.post<CreatePlanResponse>("/api/v1/plans", {
+        title: plan.title.trim().slice(0, 120),
+        preferences: {
+          stops: plan.stops.length,
+          partySize,
+          startTime: "16:00",
+          endTime: "23:30",
+          moods: [],
+          exclude: [],
+        },
+        stopSlugs: plan.stops.map((stop) => stop.slug),
+      });
+      setShareCode(created.shareCode);
+      await shareOrCopyPlanUrl(created.shareCode);
+    } catch (error) {
+      setShareError(
+        error instanceof ApiError
+          ? error.message
+          : "Could not create a shareable link right now. Please try again.",
+      );
+    } finally {
+      setSharing(false);
     }
   }
 
@@ -826,24 +873,43 @@ function BespokeEveningCard({
           </h2>
         </div>
 
-        <button
-          type="button"
-          onClick={copyPlanBrief}
-          className="inline-flex min-h-8 shrink-0 items-center gap-1.5 rounded-pill border border-line bg-surface px-3 text-[12px] text-fg-muted transition-colors hover:border-line-strong hover:text-heading active:scale-[0.98]"
-        >
-          {copied ? (
-            <>
-              <Check className="h-3.5 w-3.5 text-heading" strokeWidth={1.6} />
-              <span>Copied</span>
-            </>
-          ) : (
-            <>
-              <Share2 className="h-3.5 w-3.5" strokeWidth={1.35} />
-              <span>Share</span>
-            </>
-          )}
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {shareCode ? (
+            <Link
+              href={`/plan/${shareCode}`}
+              className="inline-flex min-h-8 shrink-0 items-center gap-1 rounded-pill border border-line-strong bg-surface px-3 text-[12px] font-medium text-heading transition-colors hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              <span>Open shared plan</span>
+              <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </Link>
+          ) : null}
+
+          <button
+            type="button"
+            disabled={sharing}
+            onClick={() => void handleSharePlan()}
+            className="inline-flex min-h-8 shrink-0 items-center gap-1.5 rounded-pill border border-line bg-surface px-3 text-[12px] text-fg-muted transition-colors hover:border-line-strong hover:text-heading focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45"
+          >
+            {shareFeedback === "copied" || shareFeedback === "shared" ? (
+              <>
+                <Check className="h-3.5 w-3.5 text-heading" strokeWidth={1.6} aria-hidden="true" />
+                <span>{shareFeedback === "shared" ? "Shared" : "Copied"}</span>
+              </>
+            ) : (
+              <>
+                <Share2 className="h-3.5 w-3.5" strokeWidth={1.35} aria-hidden="true" />
+                <span>{sharing ? "Sharing..." : "Share"}</span>
+              </>
+            )}
+          </button>
+        </div>
       </div>
+
+      {shareError ? (
+        <p role="alert" className="text-[12.5px] text-danger">
+          {shareError}
+        </p>
+      ) : null}
 
       <ol className="grid grid-cols-1 gap-5 md:grid-cols-[1fr_auto_1fr] md:items-start">
         {plan.stops.map((stop, idx) => {
