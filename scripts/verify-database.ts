@@ -32,6 +32,7 @@ const REQUIRED_TABLES = [
   "experiences",
   "experience_media",
   "categories",
+  "notifications",
 ] as const;
 
 /**
@@ -72,6 +73,7 @@ const REQUIRED_FOREIGN_KEYS: readonly {
   // A retired category must not take listings with it: the listing survives
   // with no category rather than vanishing from a host inventory.
   { table: "experiences", column: "category_id", references: "categories", onDelete: "SET NULL" },
+  { table: "notifications", column: "user_id", references: "users", onDelete: "CASCADE" },
 ];
 
 /** Unique constraints the application relies on for correctness, not just tidiness. */
@@ -106,6 +108,8 @@ const REQUIRED_INDEXES: readonly { table: string; columns: string[] }[] = [
   { table: "experience_media", columns: ["experience_id", "position"] },
   { table: "hosts", columns: ["verification_status"] },
   { table: "categories", columns: ["is_active", "position"] },
+  { table: "notifications", columns: ["user_id", "created_at"] },
+  { table: "notifications", columns: ["user_id", "read_at"] },
 ];
 
 /**
