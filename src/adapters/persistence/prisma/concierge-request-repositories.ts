@@ -4,13 +4,17 @@ import { InternalError } from "@/lib/errors";
 import {
   CONCIERGE_REQUEST_STATUSES,
   CONCIERGE_SOURCE_TYPES,
+  OPS_CONCIERGE_QUEUE_STATUSES,
   type ConciergeRequestStatus,
   type ConciergeSourceType,
 } from "@/modules/concierge-requests/types";
 import type {
+  ApplyOpsDecisionOutcome,
   CancelConciergeRequestOutcome,
   ConciergeRequestRepository,
+  ConciergeSlaBreachCandidate,
   CreateConciergeRequestOutcome,
+  OpsConciergeRepository,
   PersistedConciergeRequest,
   PersistedConciergeRequestStop,
 } from "@/modules/concierge-requests/ports";
@@ -150,8 +154,10 @@ function toPersistedRequest(row: {
   };
 }
 
-/** Prisma-backed repository for Hostless Concierge Reservation Requests (LA-26). */
-export function createConciergeRequestRepository(prisma: PrismaClient): ConciergeRequestRepository {
+/** Prisma-backed repository for Hostless Concierge Reservation Requests (LA-26 / LA-32). */
+export function createConciergeRequestRepository(
+  prisma: PrismaClient,
+): ConciergeRequestRepository & OpsConciergeRepository {
   return {
     async create(data): Promise<CreateConciergeRequestOutcome> {
       try {
@@ -235,6 +241,157 @@ export function createConciergeRequestRepository(prisma: PrismaClient): Concierg
           return { outcome: "not_found" };
         }
         return { outcome: "conflict" };
+      });
+    },
+
+    async listForOps(status): Promise<readonly PersistedConciergeRequest[]> {
+      const rows = await prisma.conciergeRequest.findMany({
+        where: {
+          status: status ?? { in: [...OPS_CONCIERGE_QUEUE_STATUSES] },
+        },
+        orderBy: { createdAt: "asc" },
+        include: { stops: { orderBy: { stepOrder: "asc" } } },
+      });
+      return rows.map(toPersistedRequest);
+    },
+
+    async applyOpsDecision(data): Promise<ApplyOpsDecisionOutcome> {
+      return prisma.$transaction(async (tx) => {
+        const lockedRows = await tx.$queryRaw<Array<{ status: string }>>`
+          SELECT "status"::text AS "status"
+          FROM "concierge_requests"
+          WHERE "id" = ${data.id}::uuid
+          FOR UPDATE
+        `;
+        const existing = lockedRows[0];
+        if (!existing) {
+          return { outcome: "not_found" };
+        }
+
+        const updated = await tx.conciergeRequest.updateMany({
+          where: {
+            id: data.id,
+            status: { in: [...data.allowedFromStatuses] },
+          },
+          data: {
+            status: data.nextStatus,
+            ...(data.opsConfirmationRef !== null
+              ? { opsConfirmationRef: data.opsConfirmationRef }
+              : {}),
+            ...(data.opsTableNote !== null ? { opsTableNote: data.opsTableNote } : {}),
+            ...(data.confirmedAt !== null ? { confirmedAt: data.confirmedAt } : {}),
+          },
+        });
+
+        if (updated.count !== 1) {
+          return { outcome: "conflict" };
+        }
+
+        const row = await tx.conciergeRequest.findUnique({
+          where: { id: data.id },
+          include: { stops: { orderBy: { stepOrder: "asc" } } },
+        });
+        if (!row) {
+          return { outcome: "not_found" };
+        }
+
+        await tx.auditLog.create({
+          data: {
+            actorId: data.audit.actorId,
+            sessionId: data.audit.sessionId,
+            action: `concierge.request.${data.action}`,
+            subjectType: "concierge_request",
+            subjectId: data.id,
+            before: { status: existing.status },
+            after: {
+              status: data.nextStatus,
+              ...(data.opsConfirmationRef !== null
+                ? { opsConfirmationRef: data.opsConfirmationRef }
+                : {}),
+              ...(data.opsTableNote !== null ? { opsTableNote: data.opsTableNote } : {}),
+              ...(data.confirmedAt !== null ? { confirmedAt: data.confirmedAt.toISOString() } : {}),
+              ...(data.declineReason !== null ? { declineReason: data.declineReason } : {}),
+            },
+            ipAddress: data.audit.ipAddress,
+            correlationId: data.audit.correlationId,
+          },
+        });
+
+        return { outcome: "updated", request: toPersistedRequest(row) };
+      });
+    },
+
+    async findStaleRequested(cutoff): Promise<readonly ConciergeSlaBreachCandidate[]> {
+      return prisma.conciergeRequest.findMany({
+        where: {
+          status: "REQUESTED",
+          createdAt: { lt: cutoff },
+        },
+        orderBy: { createdAt: "asc" },
+        take: 200,
+        select: {
+          id: true,
+          reference: true,
+          createdAt: true,
+          userId: true,
+        },
+      });
+    },
+
+    async recordSlaBreachIfUnflagged(candidate, metadata): Promise<boolean> {
+      return prisma.$transaction(async (tx) => {
+        await tx.$executeRaw`
+          SELECT pg_advisory_xact_lock(hashtext('concierge.sla-watch'), hashtext(${candidate.id}))
+        `;
+
+        const lockedRows = await tx.$queryRaw<Array<{ status: string; created_at: Date }>>`
+          SELECT "status"::text AS "status", "created_at"
+          FROM "concierge_requests"
+          WHERE "id" = ${candidate.id}::uuid
+          FOR UPDATE
+        `;
+        const current = lockedRows[0];
+        if (!current) {
+          return false;
+        }
+        if (current.status !== "REQUESTED") {
+          return false;
+        }
+        if (!(current.created_at.getTime() < metadata.cutoff.getTime())) {
+          return false;
+        }
+
+        const existing = await tx.auditLog.findFirst({
+          where: {
+            action: "concierge.sla_breached",
+            subjectType: "concierge_request",
+            subjectId: candidate.id,
+          },
+          select: { id: true },
+        });
+        if (existing) {
+          return false;
+        }
+
+        await tx.auditLog.create({
+          data: {
+            actorId: null,
+            sessionId: null,
+            action: "concierge.sla_breached",
+            subjectType: "concierge_request",
+            subjectId: candidate.id,
+            before: { status: "REQUESTED" },
+            after: {
+              reference: candidate.reference,
+              requestedAt: current.created_at.toISOString(),
+              ageMinutes: metadata.ageMinutes,
+              thresholdMinutes: metadata.thresholdMinutes,
+            },
+            correlationId: metadata.correlationId,
+          },
+        });
+
+        return true;
       });
     },
   };

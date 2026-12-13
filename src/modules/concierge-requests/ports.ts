@@ -1,5 +1,10 @@
 import type { PricingUnit } from "@/modules/experiences/readiness";
-import type { ConciergeRequestStatus, ConciergeSourceType } from "./types";
+import type {
+  ConciergeRequestStatus,
+  ConciergeSourceType,
+  OpsConciergeDecisionAction,
+  OpsConciergeRequestStatusFilter,
+} from "./types";
 
 export interface PersistedConciergeRequestStop {
   readonly id: string;
@@ -68,8 +73,54 @@ export type CancelConciergeRequestOutcome =
   | { readonly outcome: "conflict" }
   | { readonly outcome: "not_found" };
 
+export interface OpsConciergeDecisionData {
+  readonly id: string;
+  readonly action: OpsConciergeDecisionAction;
+  readonly allowedFromStatuses: readonly ConciergeRequestStatus[];
+  readonly nextStatus: ConciergeRequestStatus;
+  readonly opsConfirmationRef: string | null;
+  readonly opsTableNote: string | null;
+  readonly declineReason: string | null;
+  readonly confirmedAt: Date | null;
+  readonly audit: {
+    readonly actorId: string;
+    readonly sessionId: string;
+    readonly ipAddress: string | null;
+    readonly correlationId: string | null;
+  };
+}
+
+export type ApplyOpsDecisionOutcome =
+  | { readonly outcome: "updated"; readonly request: PersistedConciergeRequest }
+  | { readonly outcome: "conflict" }
+  | { readonly outcome: "not_found" };
+
+export interface ConciergeSlaBreachCandidate {
+  readonly id: string;
+  readonly reference: string;
+  readonly createdAt: Date;
+  readonly userId: string;
+}
+
 export interface ConciergeRequestRepository {
   create(data: CreateConciergeRequestData): Promise<CreateConciergeRequestOutcome>;
   listByUserId(userId: string): Promise<readonly PersistedConciergeRequest[]>;
   cancelIfCancellable(id: string, userId: string): Promise<CancelConciergeRequestOutcome>;
+}
+
+export interface OpsConciergeRepository {
+  listForOps(
+    status?: OpsConciergeRequestStatusFilter,
+  ): Promise<readonly PersistedConciergeRequest[]>;
+  applyOpsDecision(data: OpsConciergeDecisionData): Promise<ApplyOpsDecisionOutcome>;
+  findStaleRequested(cutoff: Date): Promise<readonly ConciergeSlaBreachCandidate[]>;
+  recordSlaBreachIfUnflagged(
+    candidate: ConciergeSlaBreachCandidate,
+    metadata: {
+      readonly cutoff: Date;
+      readonly thresholdMinutes: number;
+      readonly ageMinutes: number;
+      readonly correlationId: string;
+    },
+  ): Promise<boolean>;
 }

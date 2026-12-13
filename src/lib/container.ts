@@ -562,11 +562,14 @@ export function getPlanService(): PlanService {
 
 let conciergeRequestService: ConciergeRequestService | undefined;
 
-/** Hostless Concierge Reservation Request Engine (LA-26). */
+/** Hostless Concierge Reservation Request Engine (LA-26 / LA-32). */
 export function getConciergeRequestService(): ConciergeRequestService {
+  const repository = createConciergeRequestRepository(prisma);
   conciergeRequestService ??= new ConciergeRequestService({
-    repository: createConciergeRequestRepository(prisma),
+    repository,
+    opsRepository: repository,
     discovery: createDiscoveryRepository(prisma, (key) => getStorage().publicUrl(key)),
+    now: () => new Date(),
   });
   return conciergeRequestService;
 }

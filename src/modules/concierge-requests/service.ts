@@ -1,26 +1,71 @@
 import { randomBytes } from "node:crypto";
-import { ConflictError, NotFoundError, ValidationError } from "@/lib/errors";
+import { ConflictError, InternalError, NotFoundError, ValidationError } from "@/lib/errors";
+import { authorize, type Principal } from "@/modules/auth/authorization";
+import { PERMISSIONS } from "@/modules/auth/permissions";
 import { checkGuestCount, describeGuestProblem } from "@/modules/booking/guests";
 import { quoteBooking } from "@/modules/booking/pricing";
 import type { DiscoveryRepository } from "@/modules/discovery/ports";
 import type {
   ConciergeRequestRepository,
+  ConciergeSlaBreachCandidate,
   CreateConciergeRequestStopData,
+  OpsConciergeRepository,
   PersistedConciergeRequest,
 } from "./ports";
 import {
   CONCIERGE_REFERENCE_PREFIX,
   parseCalendarDateToUtcDate,
   type CancelConciergeRequestResponse,
+  type ConciergeRequestStatus,
   type ConciergeRequestView,
   type CreateConciergeRequestInput,
   type CreateConciergeRequestResponse,
   type ListConciergeRequestsResponse,
+  type OpsConciergeDecisionAction,
+  type OpsConciergeDecisionInput,
+  type OpsConciergeDecisionResponse,
+  type OpsConciergeRequestListResponse,
+  type OpsConciergeRequestQueryInput,
 } from "./types";
 
 const MAX_REFERENCE_ATTEMPTS = 5;
 const REFERENCE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const CONCIERGE_SLA_THRESHOLD_MINUTES = 15;
+
+const OPS_TRANSITIONS: Readonly<
+  Record<
+    OpsConciergeDecisionAction,
+    {
+      readonly allowedFromStatuses: readonly ConciergeRequestStatus[];
+      readonly nextStatus: ConciergeRequestStatus;
+    }
+  >
+> = {
+  mark_confirming: {
+    allowedFromStatuses: ["REQUESTED"],
+    nextStatus: "CONFIRMING",
+  },
+  confirm: {
+    allowedFromStatuses: ["REQUESTED", "CONFIRMING"],
+    nextStatus: "CONFIRMED_AT_VENUE",
+  },
+  decline: {
+    allowedFromStatuses: ["REQUESTED", "CONFIRMING"],
+    nextStatus: "DECLINED",
+  },
+};
+
+export interface OpsDecisionContext {
+  readonly ipAddress: string | null;
+  readonly correlationId: string | null;
+}
+
+export interface ConciergeSlaSweepResult {
+  readonly checkedCount: number;
+  readonly breachedCount: number;
+  readonly breached: readonly ConciergeSlaBreachCandidate[];
+}
 
 function defaultGenerateReference(): string {
   const bytes = randomBytes(6);
@@ -69,20 +114,33 @@ function toRequestView(record: PersistedConciergeRequest): ConciergeRequestView 
   };
 }
 
-/** Hostless Concierge Reservation Request Engine (LA-26). */
+/** Hostless Concierge Reservation Request Engine (LA-26 / LA-32). */
 export class ConciergeRequestService {
   readonly #repository: ConciergeRequestRepository;
+  readonly #opsRepository: OpsConciergeRepository | undefined;
   readonly #discovery: DiscoveryRepository;
   readonly #generateReference: () => string;
+  readonly #now: () => Date;
 
   constructor(deps: {
     readonly repository: ConciergeRequestRepository;
+    readonly opsRepository?: OpsConciergeRepository;
     readonly discovery: DiscoveryRepository;
     readonly generateReference?: () => string;
+    readonly now?: () => Date;
   }) {
     this.#repository = deps.repository;
+    this.#opsRepository = deps.opsRepository;
     this.#discovery = deps.discovery;
     this.#generateReference = deps.generateReference ?? defaultGenerateReference;
+    this.#now = deps.now ?? (() => new Date());
+  }
+
+  #requireOpsRepository(): OpsConciergeRepository {
+    if (!this.#opsRepository) {
+      throw new InternalError("Ops concierge repository is not configured.");
+    }
+    return this.#opsRepository;
   }
 
   async createRequest(
@@ -205,5 +263,85 @@ export class ConciergeRequestService {
     }
 
     return { request: toRequestView(outcome.request) };
+  }
+
+  async listOpsRequests(
+    principal: Principal,
+    query: OpsConciergeRequestQueryInput,
+  ): Promise<OpsConciergeRequestListResponse> {
+    authorize(principal, PERMISSIONS.EXPERIENCE_READ_ALL);
+    const records = await this.#requireOpsRepository().listForOps(query.status);
+    return { requests: records.map(toRequestView) };
+  }
+
+  async decideOnOpsRequest(
+    principal: Principal,
+    requestId: string,
+    input: OpsConciergeDecisionInput,
+    context: OpsDecisionContext,
+  ): Promise<OpsConciergeDecisionResponse> {
+    authorize(principal, PERMISSIONS.EXPERIENCE_READ_ALL);
+
+    const trimmedId = requestId.trim();
+    if (!UUID_REGEX.test(trimmedId)) {
+      throw new ValidationError("Invalid concierge request ID format.");
+    }
+
+    const transition = OPS_TRANSITIONS[input.action];
+    const confirmedAt = input.action === "confirm" ? this.#now() : null;
+
+    const outcome = await this.#requireOpsRepository().applyOpsDecision({
+      id: trimmedId,
+      action: input.action,
+      allowedFromStatuses: transition.allowedFromStatuses,
+      nextStatus: transition.nextStatus,
+      opsConfirmationRef: input.opsConfirmationRef ?? null,
+      opsTableNote: input.opsTableNote ?? null,
+      declineReason: input.declineReason ?? null,
+      confirmedAt,
+      audit: {
+        actorId: principal.userId,
+        sessionId: principal.sessionId,
+        ipAddress: context.ipAddress,
+        correlationId: context.correlationId,
+      },
+    });
+
+    if (outcome.outcome === "not_found") {
+      throw new NotFoundError("Concierge request not found.");
+    }
+    if (outcome.outcome === "conflict") {
+      throw new ConflictError(
+        `Cannot apply '${input.action}' to this concierge request in its current state.`,
+      );
+    }
+
+    return { request: toRequestView(outcome.request) };
+  }
+
+  async runSlaWatch(correlationId: string): Promise<ConciergeSlaSweepResult> {
+    const now = this.#now();
+    const cutoff = new Date(now.getTime() - CONCIERGE_SLA_THRESHOLD_MINUTES * 60_000);
+    const candidates = await this.#requireOpsRepository().findStaleRequested(cutoff);
+    const breached: ConciergeSlaBreachCandidate[] = [];
+
+    for (const candidate of candidates) {
+      const ageMinutes = Math.floor((now.getTime() - candidate.createdAt.getTime()) / 60_000);
+      const flagged = await this.#requireOpsRepository().recordSlaBreachIfUnflagged(candidate, {
+        cutoff,
+        thresholdMinutes: CONCIERGE_SLA_THRESHOLD_MINUTES,
+        ageMinutes,
+        correlationId,
+      });
+      if (flagged) {
+        breached.push(candidate);
+      }
+    }
+
+    return {
+      checkedCount: candidates.length,
+      breachedCount: breached.length,
+      breached,
+    };
   }
 }

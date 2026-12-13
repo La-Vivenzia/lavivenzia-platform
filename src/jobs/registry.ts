@@ -4,6 +4,7 @@ import { getAiRepository } from "@/lib/container";
 import { createEmbeddingsAdapter } from "@/adapters/embeddings";
 import { buildExperienceDocument, hashDocument } from "@/modules/ai-engine/semantic-index";
 import { env } from "@/lib/env";
+import { CONCIERGE_SLA_WATCH_JOB_NAME, conciergeSlaWatchJob } from "@/jobs/concierge-sla-watch";
 
 /**
  * Job registry.
@@ -15,6 +16,7 @@ import { env } from "@/lib/env";
 export const JOB_NAMES = {
   AI_SYNC_EMBEDDINGS: "ai.sync-embeddings",
   AI_CALIBRATE_WEIGHTS: "ai.calibrate-weights",
+  CONCIERGE_SLA_WATCH: CONCIERGE_SLA_WATCH_JOB_NAME,
 } as const;
 
 export type JobName = (typeof JOB_NAMES)[keyof typeof JOB_NAMES];
@@ -29,6 +31,7 @@ export type JobHandler<TPayload> = (payload: TPayload, context: JobContext) => P
 
 export interface JobDefinition<TPayload> {
   readonly name: string;
+  readonly schedule?: string;
   readonly parse: (raw: unknown) => TPayload;
   readonly handler: JobHandler<TPayload>;
   readonly options?: JobOptions;
@@ -144,4 +147,5 @@ const calibrateWeightsJob: JobDefinition<Record<string, unknown>> = {
 export const JOB_DEFINITIONS: readonly JobDefinition<unknown>[] = [
   syncEmbeddingsJob as JobDefinition<unknown>,
   calibrateWeightsJob as JobDefinition<unknown>,
+  conciergeSlaWatchJob as JobDefinition<unknown>,
 ];

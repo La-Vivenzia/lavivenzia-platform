@@ -7,7 +7,7 @@ import { assertDeploymentInvariants, env } from "@/lib/env";
 import { logger, withLogContext } from "@/lib/logger";
 import { toAppError } from "@/lib/errors";
 import { prisma } from "@/lib/db";
-import { createQueue } from "@/jobs/queue";
+import { createQueue, scheduleRecurringJob } from "@/jobs/queue";
 import { DEFAULT_JOB_OPTIONS, JOB_DEFINITIONS, type JobDefinition } from "@/jobs/registry";
 
 /**
@@ -78,7 +78,18 @@ async function subscribe(definition: JobDefinition<unknown>): Promise<string> {
     },
   );
 
-  logger.info({ jobName: definition.name, retryLimit: options.retryLimit }, "job registered");
+  if (definition.schedule) {
+    await scheduleRecurringJob(boss, definition.name, definition.schedule);
+  }
+
+  logger.info(
+    {
+      jobName: definition.name,
+      retryLimit: options.retryLimit,
+      ...(definition.schedule ? { schedule: definition.schedule } : {}),
+    },
+    "job registered",
+  );
   return workerId;
 }
 
