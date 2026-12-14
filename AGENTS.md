@@ -12,6 +12,7 @@ Repository-specific rules in `CLAUDE.md`, `SYSTEM_DESIGN.md`, `DESIGN.md`, and `
 - **Safety & Clarity:** Always use strict equality (`===` / `!==`), `const` by default, small single-purpose functions with shallow nesting and early returns, and explicit null/empty/error handling at every boundary.
 - **No Stray Debug Code:** Use the repository's structured logger in runtime/server paths (`console.log` is disallowed outside CLI scripts and tests).
 - **Inspect Before Editing:** Search existing modules, schemas, services, and components first. Extend existing helpers rather than duplicating logic.
+- **Design Tokens Compliance:** Every consumer & ops UI component MUST strictly follow [design-tokens.json](./design-tokens.json), `src/app/globals.css`, and `DESIGN.md` — never hardcode raw hex/rgb colors, ad-hoc button radii (always `rounded-pill`), or non-brand fonts.
 
 ---
 

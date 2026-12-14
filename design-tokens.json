@@ -1,0 +1,391 @@
+{
+  "$schema": "https://tr.designtokens.org/format/",
+  "meta": {
+    "brand": "La Vivenzia",
+    "version": "1.0.0",
+    "status": "approved-home-source-of-truth",
+    "targets": ["nextjs-tailwind-v4", "figma-tokens-studio", "android-jetpack-compose"],
+    "sourceCss": "src/app/globals.css",
+    "sourceSpec": "DESIGN.md"
+  },
+  "color": {
+    "palette": {
+      "green": {
+        "light": {
+          "$description": "Default approved Home screen look: Warm Ivory ground with Forest Green primary and Gold decorative accents.",
+          "bg": {
+            "$type": "color",
+            "$value": "#f3efe7",
+            "$description": "Warm ivory page ground (--lv-bg)"
+          },
+          "bgSoft": {
+            "$type": "color",
+            "$value": "#ece5d8",
+            "$description": "Alternating editorial band (--lv-bg-soft)"
+          },
+          "surface": {
+            "$type": "color",
+            "$value": "#fcfaf6",
+            "$description": "Cards and search field (--lv-surface)"
+          },
+          "surface2": {
+            "$type": "color",
+            "$value": "#eae1d2",
+            "$description": "Chips, badges, and icon wells (--lv-surface-2)"
+          },
+          "surface3": {
+            "$type": "color",
+            "$value": "#e2d8c6",
+            "$description": "Pressed or hovered chip (--lv-surface-3)"
+          },
+          "border": {
+            "$type": "color",
+            "$value": "rgb(31 77 58 / 0.12)",
+            "$description": "Hairline divider (--lv-border)"
+          },
+          "borderStrong": {
+            "$type": "color",
+            "$value": "rgb(31 77 58 / 0.22)",
+            "$description": "Interactive border (--lv-border-strong)"
+          },
+          "heading": {
+            "$type": "color",
+            "$value": "#16261e",
+            "$description": "Display headings, near-black green (--lv-heading)"
+          },
+          "fg": {
+            "$type": "color",
+            "$value": "#1a1a1a",
+            "$description": "Primary body ink (--lv-fg)"
+          },
+          "fgMuted": {
+            "$type": "color",
+            "$value": "#6b6660",
+            "$description": "Secondary metadata ink (--lv-fg-muted)"
+          },
+          "fgSubtle": {
+            "$type": "color",
+            "$value": "#8c8579",
+            "$description": "Eyebrow and subtle labels (--lv-fg-subtle). WCAG AA §7.1 remediation target: #716b61 (4.60:1)."
+          },
+          "primary": {
+            "$type": "color",
+            "$value": "#1f4d3a",
+            "$description": "Primary forest green (--lv-primary)"
+          },
+          "primarySoft": {
+            "$type": "color",
+            "$value": "#6b846f",
+            "$description": "Secondary soft green (--lv-primary-soft)"
+          },
+          "accent": {
+            "$type": "color",
+            "$value": "#d4af37",
+            "$description": "Metallic brand gold — decorative/logo only on light ground (--lv-accent)"
+          },
+          "accentInk": {
+            "$type": "color",
+            "$value": "#9a7a2e",
+            "$description": "Gold text on pale surfaces (--lv-accent-ink). WCAG AA §7.1 remediation target: #826727 (4.67:1)."
+          },
+          "accentFg": {
+            "$type": "color",
+            "$value": "#10190f",
+            "$description": "Ink sitting on gold fill (--lv-accent-fg)"
+          },
+          "cta": {
+            "$type": "color",
+            "$value": "#1f4d3a",
+            "$description": "Primary button fill (--lv-cta)"
+          },
+          "ctaHover": {
+            "$type": "color",
+            "$value": "#163a2b",
+            "$description": "Primary button hover (--lv-cta-hover)"
+          },
+          "ctaFg": {
+            "$type": "color",
+            "$value": "#f6f3ec",
+            "$description": "Primary button label (--lv-cta-fg)"
+          },
+          "ring": {
+            "$type": "color",
+            "$value": "#1f4d3a",
+            "$description": "Keyboard focus ring (--lv-ring)"
+          },
+          "panel": {
+            "$type": "color",
+            "$value": "#1f4d3a",
+            "$description": "Full-bleed feature panel (--lv-panel)"
+          },
+          "panelFg": {
+            "$type": "color",
+            "$value": "#f3efe7",
+            "$description": "Text on feature panel (--lv-panel-fg)"
+          }
+        },
+        "dark": {
+          "bg": { "$type": "color", "$value": "#0d1611", "$description": "Deep pine ground" },
+          "bgSoft": { "$type": "color", "$value": "#101c15" },
+          "surface": { "$type": "color", "$value": "#15221a" },
+          "surface2": { "$type": "color", "$value": "#1e2c22" },
+          "surface3": { "$type": "color", "$value": "#26362a" },
+          "border": { "$type": "color", "$value": "rgb(243 239 231 / 0.1)" },
+          "borderStrong": { "$type": "color", "$value": "rgb(212 175 55 / 0.28)" },
+          "heading": { "$type": "color", "$value": "#f5f1e8" },
+          "fg": { "$type": "color", "$value": "#f3efe7" },
+          "fgMuted": { "$type": "color", "$value": "#9faa9c" },
+          "fgSubtle": { "$type": "color", "$value": "#7c8a7b" },
+          "primary": { "$type": "color", "$value": "#2c6b4f" },
+          "primarySoft": { "$type": "color", "$value": "#6b846f" },
+          "accent": { "$type": "color", "$value": "#d4af37" },
+          "accentInk": { "$type": "color", "$value": "#d9bb5c" },
+          "accentFg": { "$type": "color", "$value": "#10190f" },
+          "cta": { "$type": "color", "$value": "#cba94e" },
+          "ctaHover": { "$type": "color", "$value": "#dcbc63" },
+          "ctaFg": { "$type": "color", "$value": "#10190f" },
+          "ring": { "$type": "color", "$value": "#cba94e" },
+          "panel": { "$type": "color", "$value": "#132b1e" },
+          "panelFg": { "$type": "color", "$value": "#f3efe7" }
+        }
+      },
+      "blue": {
+        "light": {
+          "bg": { "$type": "color", "$value": "#f3efe7" },
+          "bgSoft": { "$type": "color", "$value": "#ece5d8" },
+          "surface": { "$type": "color", "$value": "#f7fafd" },
+          "surface2": { "$type": "color", "$value": "#dce6f1" },
+          "surface3": { "$type": "color", "$value": "#c9d8e9" },
+          "border": { "$type": "color", "$value": "rgb(20 45 78 / 0.13)" },
+          "borderStrong": { "$type": "color", "$value": "rgb(20 45 78 / 0.24)" },
+          "heading": { "$type": "color", "$value": "#0f2440" },
+          "fg": { "$type": "color", "$value": "#16202e" },
+          "fgMuted": { "$type": "color", "$value": "#5b6a7d" },
+          "fgSubtle": {
+            "$type": "color",
+            "$value": "#8290a2",
+            "$description": "WCAG AA §7.1 remediation target: #606e81 (4.53:1)."
+          },
+          "primary": { "$type": "color", "$value": "#1b3b66" },
+          "primarySoft": { "$type": "color", "$value": "#6b84a6" },
+          "accent": { "$type": "color", "$value": "#d4af37" },
+          "accentInk": {
+            "$type": "color",
+            "$value": "#93732a",
+            "$description": "WCAG AA §7.1 remediation target: #836625 (4.70:1)."
+          },
+          "accentFg": { "$type": "color", "$value": "#0a1524" },
+          "cta": { "$type": "color", "$value": "#1b3b66" },
+          "ctaHover": { "$type": "color", "$value": "#142c4e" },
+          "ctaFg": { "$type": "color", "$value": "#f2f6fa" },
+          "ring": { "$type": "color", "$value": "#1b3b66" },
+          "panel": { "$type": "color", "$value": "#1b3b66" },
+          "panelFg": { "$type": "color", "$value": "#eef3fa" }
+        },
+        "dark": {
+          "bg": { "$type": "color", "$value": "#0a1524" },
+          "bgSoft": { "$type": "color", "$value": "#0d1b2e" },
+          "surface": { "$type": "color", "$value": "#12233a" },
+          "surface2": { "$type": "color", "$value": "#1a2f4b" },
+          "surface3": { "$type": "color", "$value": "#24405f" },
+          "border": { "$type": "color", "$value": "rgb(232 240 250 / 0.11)" },
+          "borderStrong": { "$type": "color", "$value": "rgb(212 175 55 / 0.3)" },
+          "heading": { "$type": "color", "$value": "#eef3fa" },
+          "fg": { "$type": "color", "$value": "#e8f0fa" },
+          "fgMuted": { "$type": "color", "$value": "#9aacc2" },
+          "fgSubtle": { "$type": "color", "$value": "#7a8ca3" },
+          "primary": { "$type": "color", "$value": "#2f5c8f" },
+          "primarySoft": { "$type": "color", "$value": "#6b84a6" },
+          "accent": { "$type": "color", "$value": "#d4af37" },
+          "accentInk": { "$type": "color", "$value": "#d9bb5c" },
+          "accentFg": { "$type": "color", "$value": "#0a1524" },
+          "cta": { "$type": "color", "$value": "#cba94e" },
+          "ctaHover": { "$type": "color", "$value": "#dcbc63" },
+          "ctaFg": { "$type": "color", "$value": "#0a1524" },
+          "ring": { "$type": "color", "$value": "#cba94e" },
+          "panel": { "$type": "color", "$value": "#10243d" },
+          "panelFg": { "$type": "color", "$value": "#eef3fa" }
+        }
+      }
+    },
+    "semantic": {
+      "success": { "$type": "color", "$value": "#2f6042" },
+      "successWash": { "$type": "color", "$value": "#eaf1eb" },
+      "warning": { "$type": "color", "$value": "#8a5a12" },
+      "warningWash": { "$type": "color", "$value": "#fbf1e0" },
+      "danger": { "$type": "color", "$value": "#8c2b23" },
+      "dangerWash": { "$type": "color", "$value": "#fbecea" },
+      "infoWash": { "$type": "color", "$value": "#eceff3" }
+    }
+  },
+  "typography": {
+    "fontFamily": {
+      "display": {
+        "$type": "fontFamily",
+        "$value": ["Cormorant Garamond", "ui-serif", "Georgia", "Times New Roman", "serif"],
+        "$description": "Loaded locally via src/app/fonts/cormorant-garamond-latin.woff2 (--font-cinzel), weights 300-600"
+      },
+      "sans": {
+        "$type": "fontFamily",
+        "$value": ["Sora", "ui-sans-serif", "system-ui", "-apple-system", "Segoe UI", "sans-serif"],
+        "$description": "Loaded locally via src/app/fonts/sora-latin.woff2 (--font-sora), weights 300-700, ss01"
+      }
+    },
+    "scale": {
+      "heroDesktop": {
+        "fontFamily": { "$type": "fontFamily", "$value": "{typography.fontFamily.display}" },
+        "fontSize": { "$type": "dimension", "$value": "clamp(3rem, 4.6vw, 4.75rem)" },
+        "lineHeight": { "$type": "number", "$value": 1.05 },
+        "letterSpacing": { "$type": "dimension", "$value": "-0.015em" },
+        "fontWeight": { "$type": "number", "$value": 400 }
+      },
+      "heroMobile": {
+        "fontFamily": { "$type": "fontFamily", "$value": "{typography.fontFamily.display}" },
+        "fontSize": {
+          "$type": "dimension",
+          "$value": "25px",
+          "$description": "28px at xs (390px), 34px at sm"
+        },
+        "lineHeight": { "$type": "number", "$value": 1.15 },
+        "fontWeight": { "$type": "number", "$value": 400 }
+      },
+      "cardTitle": {
+        "fontFamily": { "$type": "fontFamily", "$value": "{typography.fontFamily.display}" },
+        "fontSize": { "$type": "dimension", "$value": "16px", "$description": "17px at sm+" },
+        "fontWeight": { "$type": "number", "$value": 500 },
+        "letterSpacing": { "$type": "dimension", "$value": "0.02em" }
+      },
+      "cardMeta": {
+        "fontFamily": { "$type": "fontFamily", "$value": "{typography.fontFamily.sans}" },
+        "fontSize": { "$type": "dimension", "$value": "13px" },
+        "fontWeight": { "$type": "number", "$value": 300 },
+        "fontFeatureSettings": { "$type": "string", "$value": "tnum" }
+      },
+      "eyebrow": {
+        "fontFamily": { "$type": "fontFamily", "$value": "{typography.fontFamily.sans}" },
+        "fontSize": { "$type": "dimension", "$value": "0.6875rem" },
+        "fontWeight": { "$type": "number", "$value": 600 },
+        "letterSpacing": { "$type": "dimension", "$value": "0.18em" },
+        "textTransform": { "$type": "string", "$value": "uppercase" }
+      },
+      "button": {
+        "fontFamily": { "$type": "fontFamily", "$value": "{typography.fontFamily.sans}" },
+        "fontWeight": { "$type": "number", "$value": 500 },
+        "letterSpacing": { "$type": "dimension", "$value": "0.06em" },
+        "textTransform": { "$type": "string", "$value": "uppercase" }
+      }
+    }
+  },
+  "radius": {
+    "card": {
+      "$type": "dimension",
+      "$value": "1.125rem",
+      "$description": "18px consumer card corner radius"
+    },
+    "pill": {
+      "$type": "dimension",
+      "$value": "999px",
+      "$description": "Mandatory CTA & search bar corner radius"
+    },
+    "heroCurveMobile": {
+      "$type": "dimension",
+      "$value": "3.5rem",
+      "$description": "4.5rem at sm+ (top-left editorial arch)"
+    },
+    "heroCurveDesktop": {
+      "$type": "dimension",
+      "$value": "7rem",
+      "$description": "9rem at xl+ (top-left editorial arch)"
+    },
+    "console": {
+      "xs": { "$type": "dimension", "$value": "2px" },
+      "sm": { "$type": "dimension", "$value": "3px" },
+      "md": { "$type": "dimension", "$value": "5px" },
+      "lg": { "$type": "dimension", "$value": "8px" }
+    }
+  },
+  "layout": {
+    "breakpoints": {
+      "xs": { "$type": "dimension", "$value": "24.375rem", "$description": "390px phone target" },
+      "lg": {
+        "$type": "dimension",
+        "$value": "1024px",
+        "$description": "MobileHome -> DesktopHome layout boundary"
+      },
+      "3xl": { "$type": "dimension", "$value": "120rem", "$description": "1920px wide clamp" }
+    },
+    "containerMax": { "$type": "dimension", "$value": "1440px", "$description": "1680px at 3xl+" },
+    "gutterMobile": {
+      "$type": "dimension",
+      "$value": "1.25rem",
+      "$description": "20px horizontal page padding"
+    },
+    "gutterDesktop": {
+      "$type": "dimension",
+      "$value": "2rem",
+      "$description": "32px lg, 48px xl horizontal padding"
+    },
+    "sectionGapDesktop": {
+      "$type": "dimension",
+      "$value": "7rem",
+      "$description": "112px vertical rhythm between editorial sections"
+    },
+    "cardImageAspect": { "$type": "string", "$value": "4 / 3" }
+  },
+  "elevation": {
+    "lightGreen": {
+      "card": {
+        "$type": "shadow",
+        "$value": "0 1px 2px rgb(26 26 26 / 0.04), 0 2px 8px rgb(26 26 26 / 0.04)"
+      },
+      "raised": {
+        "$type": "shadow",
+        "$value": "0 2px 6px rgb(26 26 26 / 0.05), 0 10px 30px rgb(26 26 26 / 0.07)"
+      },
+      "editorial": {
+        "$type": "shadow",
+        "$value": "0 8px 20px rgb(26 26 26 / 0.06), 0 24px 60px rgb(26 26 26 / 0.1)"
+      }
+    },
+    "darkGreen": {
+      "card": { "$type": "shadow", "$value": "0 1px 2px rgb(0 0 0 / 0.3)" },
+      "raised": {
+        "$type": "shadow",
+        "$value": "0 2px 8px rgb(0 0 0 / 0.35), 0 12px 32px rgb(0 0 0 / 0.3)"
+      },
+      "editorial": {
+        "$type": "shadow",
+        "$value": "0 10px 24px rgb(0 0 0 / 0.4), 0 30px 70px rgb(0 0 0 / 0.45)"
+      }
+    },
+    "scrim": {
+      "standard": {
+        "$type": "gradient",
+        "$value": "linear-gradient(to top, rgb(12 20 15 / 0.78) 0%, rgb(12 20 15 / 0.3) 42%, rgb(12 20 15 / 0) 72%)"
+      },
+      "deep": {
+        "$type": "gradient",
+        "$value": "linear-gradient(to top, rgb(10 17 13 / 0.9) 0%, rgb(10 17 13 / 0.62) 34%, rgb(10 17 13 / 0.24) 62%, rgb(10 17 13 / 0.06) 100%)"
+      }
+    }
+  },
+  "motion": {
+    "easing": {
+      "brand": { "$type": "cubicBezier", "$value": [0.22, 1, 0.36, 1] },
+      "outSoft": { "$type": "cubicBezier", "$value": [0.22, 0.61, 0.36, 1] }
+    },
+    "duration": {
+      "button": { "$type": "duration", "$value": "200ms" },
+      "themeSwitch": { "$type": "duration", "$value": "420ms" },
+      "reveal": { "$type": "duration", "$value": "700ms" },
+      "cardImageHover": { "$type": "duration", "$value": "800ms" }
+    }
+  },
+  "componentRules": {
+    "buttons": "Always pill radius (999px); never override variant palette via ad-hoc className colors.",
+    "cards": "4:3 unobscured photography with rounded-card (18px) top and calm 2-line display + muted meta typography below.",
+    "goldUsage": "Accent gold (#d4af37) is reserved for logo mark, dark-mode primary CTAs, and active focus accents — never light-ground body text.",
+    "focus": "2px solid var(--lv-ring) with 3px outline-offset on :focus-visible.",
+    "reducedMotion": "Respect prefers-reduced-motion: disable reveal transforms and long transitions."
+  }
+}
