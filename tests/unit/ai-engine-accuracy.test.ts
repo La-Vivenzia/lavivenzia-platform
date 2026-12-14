@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { createPilotDiscoveryRepository } from "@/adapters/persistence/prisma/pilot-discovery-fallback";
-import { DiscoveryService } from "@/modules/discovery/service";
+import { DiscoveryService, parseFilters } from "@/modules/discovery/service";
 import {
   parseIntentFast,
   parseMaxBudgetMinor,
@@ -22,7 +22,6 @@ import type { PrismaClient } from "@/lib/db";
 import type { EmbeddingsPort } from "@/ports/embeddings";
 import type { LlmPort } from "@/ports/llm";
 import { runVivenIQEvalSuite, type EvalCase } from "@/modules/ai-engine/eval-harness";
-import { parseFilters } from "@/modules/discovery/service";
 import { VivenIQService } from "@/modules/viveniq/service";
 import { applyTelemetry, defaultGenome } from "@/modules/taste-genome/repository";
 import { CATEGORY_DEFINITIONS } from "@/modules/experiences/categories";

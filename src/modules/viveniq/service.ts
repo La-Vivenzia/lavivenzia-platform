@@ -6,7 +6,7 @@ import { CURATION_TRACK_LABELS, timeSavedLabel } from "@/modules/discovery/curat
 import type { CategorySummary, ExperienceSummary } from "@/modules/discovery/ports";
 import type { Journey } from "@/modules/journeys/data";
 import type { TasteGenome } from "@/modules/taste-genome/types";
-import type { TravelPreferences } from "@/modules/user-profile/profile";
+import { VIBE_OPTIONS, type TravelPreferences } from "@/modules/user-profile/profile";
 import {
   detectAskedTime,
   extractPositiveTerms,
@@ -40,7 +40,6 @@ import {
   type VivenIQReply,
 } from "@/modules/viveniq/options";
 import { MOOD_INTENTS, selectTrackPicks } from "@/modules/viveniq/tracks";
-import { VIBE_OPTIONS } from "@/modules/user-profile/profile";
 import type { LlmPort } from "@/ports/llm";
 
 export {

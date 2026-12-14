@@ -1,5 +1,4 @@
-import { PgBoss, fromPrisma } from "pg-boss";
-import type { Db } from "pg-boss";
+import { PgBoss, fromPrisma, type Db } from "pg-boss";
 import { env } from "@/lib/env";
 import { logger } from "@/lib/logger";
 import type { PrismaClient } from "@/lib/db";

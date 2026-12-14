@@ -40,10 +40,15 @@ See CONTRIBUTING.md for the full policy.
 
 ### Verification
 
-- [ ] `npm run verify` passes locally (format:check, lint, typecheck, test, build)
+- [ ] `npm run verify` passes locally (format:check, lint, typecheck, test, build) — paste passing summary below
 - [ ] `npm run verify:full` passes — required if the schema, migrations, seeds or database behaviour changed
-- [ ] New or changed behaviour is covered by tests, including failure paths
-- [ ] No lint rules disabled, tests skipped or `@ts-ignore` added to make checks pass
+- [ ] New or changed behaviour is covered by real tests, including failure paths (no dummy overrides masking real bugs)
+- [ ] Strict TypeScript & Design Patterns followed (`AGENTS.md`: no `any`, no `@ts-ignore`, no lint disables, no `.only`/skipped tests, Ports & Adapters + boundary Zod validation respected)
+- [ ] Scope check: `git diff --name-only` stays strictly within this task's files
+
+### Working Proof (Required for Review)
+
+<!-- Attach a 30–60s screen recording, mobile/desktop screenshots, OR live API/DB terminal trace proving this actually runs end-to-end. -->
 
 ### Security and data
 
