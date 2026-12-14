@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import {
   createContext,
   useCallback,
@@ -123,9 +124,9 @@ export function CopilotTrigger({
 
   if (!copilot) {
     return (
-      <a href={`/${COPILOT_HASH}`} className={className} aria-label={ariaLabel}>
+      <Link href={`/${COPILOT_HASH}`} className={className} aria-label={ariaLabel}>
         {children}
-      </a>
+      </Link>
     );
   }
 
@@ -165,9 +166,9 @@ export function LiveMapTrigger({
 
   if (!copilot) {
     return (
-      <a href={`/${LIVE_MAP_HASH}`} className={className} aria-label={ariaLabel}>
+      <Link href={`/${LIVE_MAP_HASH}`} className={className} aria-label={ariaLabel}>
         {children}
-      </a>
+      </Link>
     );
   }
 
