@@ -62,7 +62,7 @@ const experienceSlugSchema = z
 function optionalNormalizedString(schema: z.ZodString) {
   return z.preprocess(
     (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
-    schema.optional(),
+    schema.refine((value) => !value.includes("\u0000"), "Invalid control character.").optional(),
   );
 }
 
@@ -173,5 +173,70 @@ export interface ListConciergeRequestsResponse {
 }
 
 export interface CancelConciergeRequestResponse {
+  readonly request: ConciergeRequestView;
+}
+
+export const OPS_CONCIERGE_QUEUE_STATUSES = [
+  "REQUESTED",
+  "CONFIRMING",
+  "CONFIRMED_AT_VENUE",
+  "DECLINED",
+] as const;
+export type OpsConciergeRequestStatusFilter = (typeof OPS_CONCIERGE_QUEUE_STATUSES)[number];
+
+export const OpsConciergeRequestQueryInput = z
+  .object({
+    status: z.enum(OPS_CONCIERGE_QUEUE_STATUSES).optional(),
+  })
+  .strict();
+export type OpsConciergeRequestQueryInput = z.output<typeof OpsConciergeRequestQueryInput>;
+
+export const OPS_CONCIERGE_DECISION_ACTIONS = ["mark_confirming", "confirm", "decline"] as const;
+export type OpsConciergeDecisionAction = (typeof OPS_CONCIERGE_DECISION_ACTIONS)[number];
+
+export const OpsConciergeDecisionInput = z
+  .object({
+    action: z.enum(OPS_CONCIERGE_DECISION_ACTIONS),
+    opsConfirmationRef: optionalNormalizedString(
+      z.string().trim().max(120, "Confirmation reference must be 120 characters or fewer."),
+    ),
+    opsTableNote: optionalNormalizedString(
+      z.string().trim().max(500, "Table note must be 500 characters or fewer."),
+    ),
+    declineReason: optionalNormalizedString(
+      z.string().trim().max(500, "Decline reason must be 500 characters or fewer."),
+    ),
+  })
+  .strict()
+  .superRefine((data, ctx) => {
+    if (data.action === "mark_confirming" && data.opsConfirmationRef !== undefined) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["opsConfirmationRef"],
+        message: "Confirmation reference is not valid for mark_confirming.",
+      });
+    }
+    if (data.action !== "decline" && data.declineReason !== undefined) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["declineReason"],
+        message: "Decline reason is only valid when action is decline.",
+      });
+    }
+    if (data.action === "decline" && data.opsConfirmationRef !== undefined) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["opsConfirmationRef"],
+        message: "Confirmation reference is not valid when declining a request.",
+      });
+    }
+  });
+export type OpsConciergeDecisionInput = z.output<typeof OpsConciergeDecisionInput>;
+
+export interface OpsConciergeRequestListResponse {
+  readonly requests: readonly ConciergeRequestView[];
+}
+
+export interface OpsConciergeDecisionResponse {
   readonly request: ConciergeRequestView;
 }

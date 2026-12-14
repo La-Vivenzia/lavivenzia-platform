@@ -73,4 +73,13 @@ export function transactionalDb(tx: Pick<PrismaClient, "$queryRawUnsafe">): Db {
   return fromPrisma(tx);
 }
 
+export async function scheduleRecurringJob(
+  boss: PgBoss,
+  name: string,
+  cron: string,
+): Promise<void> {
+  await boss.createQueue(name);
+  await boss.schedule(name, cron, {});
+}
+
 export { PgBoss };
