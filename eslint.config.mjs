@@ -78,6 +78,7 @@ export default tseslint.config(
   ...nextTs,
   {
     rules: {
+      "@typescript-eslint/ban-ts-comment": "error",
       "@typescript-eslint/no-unused-vars": [
         "error",
         { argsIgnorePattern: "^_", varsIgnorePattern: "^_" },
@@ -88,7 +89,27 @@ export default tseslint.config(
       ],
       eqeqeq: ["error", "always", { null: "ignore" }],
       "no-console": ["error", { allow: ["warn", "error"] }],
+      "no-duplicate-imports": "error",
+      "object-shorthand": "error",
       "prefer-const": "error",
+      "no-restricted-properties": [
+        "error",
+        {
+          object: "describe",
+          property: "only",
+          message: "Remove .only before committing tests.",
+        },
+        {
+          object: "it",
+          property: "only",
+          message: "Remove .only before committing tests.",
+        },
+        {
+          object: "test",
+          property: "only",
+          message: "Remove .only before committing tests.",
+        },
+      ],
     },
   },
   domainBoundary,

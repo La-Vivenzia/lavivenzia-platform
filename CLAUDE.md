@@ -2,6 +2,8 @@
 
 ## READ THIS FIRST
 
+> **Universal Org Standards:** Always follow [`AGENTS.md`](./AGENTS.md) alongside this file so Coding Standards, Design Patterns, Security, and PR KPI gates stay uniform across every developer and tool.
+
 You are working on La Vivenzia, a production experiential tourism marketplace targeting a 2-month product launch.
 
 Before writing code, read:

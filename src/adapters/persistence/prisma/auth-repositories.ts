@@ -1,6 +1,5 @@
 import type { PrismaClient } from "@/lib/db";
-import type { RoleKey } from "@/modules/auth/permissions";
-import { isRoleKey } from "@/modules/auth/permissions";
+import { isRoleKey, type RoleKey } from "@/modules/auth/permissions";
 import type {
   AuditRepository,
   CreateSessionInput,
