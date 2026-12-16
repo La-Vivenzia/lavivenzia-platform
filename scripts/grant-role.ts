@@ -3,6 +3,7 @@ import "../src/lib/load-env";
 import { createInterface } from "node:readline/promises";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../src/generated/prisma/client";
+import { resolvePostgresConnection } from "../src/lib/db-ssl";
 import { MFA_REQUIRED_ROLES, ROLE_KEYS, isRoleKey } from "../src/modules/auth/permissions";
 
 /**
@@ -32,7 +33,14 @@ if (!connectionString) {
   throw new Error("DATABASE_URL (or DIRECT_DATABASE_URL) must be set.");
 }
 
-const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
+const pgConfig = resolvePostgresConnection(connectionString, process.env);
+
+const prisma = new PrismaClient({
+  adapter: new PrismaPg({
+    connectionString: pgConfig.connectionString,
+    ...(pgConfig.ssl ? { ssl: pgConfig.ssl } : {}),
+  }),
+});
 
 function usage(): never {
   console.error("Usage: npx tsx scripts/grant-role.ts <email> <role>");

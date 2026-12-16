@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { withoutEmptyValues } from "@/lib/env-utils";
+import { resolvePostgresConnection } from "@/lib/db-ssl";
 import { EMAIL_TRANSPORTS } from "@/adapters/email/transport";
 import { MEDIA_STORAGE_TRANSPORTS } from "@/adapters/storage/transport";
 import { CHECKOUT_MODES } from "@/modules/booking/contract";
@@ -29,6 +30,15 @@ const baseSchema = z.object({
       message: "DIRECT_DATABASE_URL must be a postgres:// or postgresql:// URL",
     })
     .optional(),
+
+  /** Optional PostgreSQL TLS CA certificate (inline PEM or file path). */
+  DATABASE_SSL_CA: z.string().optional(),
+  DATABASE_SSL_CA_PATH: z.string().optional(),
+  PGSSLROOTCERT: z.string().optional(),
+  DATABASE_SSL_ALLOW_SYSTEM_CA: z
+    .enum(["true", "false"])
+    .optional()
+    .transform((value) => (value === undefined ? undefined : value === "true")),
 
   /** Canonical public origin, used for absolute URLs, cookies and callbacks. */
   APP_URL: z.url().default("http://localhost:3000"),
@@ -245,6 +255,15 @@ export function assertDeploymentInvariants(): void {
   }
   if (env.MEDIA_STORAGE === "s3" && !env.S3_MEDIA_BUCKET) {
     problems.push("S3_MEDIA_BUCKET is required when MEDIA_STORAGE is 's3'");
+  }
+
+  try {
+    resolvePostgresConnection(env.DATABASE_URL, process.env);
+    if (env.DIRECT_DATABASE_URL) {
+      resolvePostgresConnection(env.DIRECT_DATABASE_URL, process.env);
+    }
+  } catch (error) {
+    problems.push(error instanceof Error ? error.message : String(error));
   }
 
   if (problems.length > 0) {
