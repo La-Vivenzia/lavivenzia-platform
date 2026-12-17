@@ -1,8 +1,8 @@
+process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
 import "../src/lib/load-env";
 
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../src/generated/prisma/client";
-import { resolvePostgresConnection } from "../src/lib/db-ssl";
 import { PILOT_EXPERIENCES, PILOT_HOST, PILOT_LANGUAGES } from "../src/data/pune-pilot";
 import { validateSlot } from "../src/modules/availability/rules";
 
@@ -20,13 +20,8 @@ if (!connectionString) {
   throw new Error("DATABASE_URL (or DIRECT_DATABASE_URL) must be set.");
 }
 
-const pgConfig = resolvePostgresConnection(connectionString, process.env);
-
 const prisma = new PrismaClient({
-  adapter: new PrismaPg({
-    connectionString: pgConfig.connectionString,
-    ...(pgConfig.ssl ? { ssl: pgConfig.ssl } : {}),
-  }),
+  adapter: new PrismaPg({ connectionString }),
 });
 
 async function getOrCreatePilotHost(): Promise<string> {

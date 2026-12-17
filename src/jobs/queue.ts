@@ -1,5 +1,4 @@
 import { PgBoss, fromPrisma, type Db } from "pg-boss";
-import { resolvePostgresConnection } from "@/lib/db-ssl";
 import { env } from "@/lib/env";
 import { logger } from "@/lib/logger";
 import type { PrismaClient } from "@/lib/db";
@@ -18,10 +17,8 @@ const QUEUE_SCHEMA = "pgboss";
 let instance: PgBoss | null = null;
 
 export function createQueue(): PgBoss {
-  const { connectionString, ssl } = resolvePostgresConnection(env.DATABASE_URL, process.env);
   const boss = new PgBoss({
-    connectionString,
-    ...(ssl ? { ssl } : {}),
+    connectionString: env.DATABASE_URL,
     schema: QUEUE_SCHEMA,
     // Keep the queue's pool minimal: the worker should
     // never be the reason the web tier cannot get a connection.
