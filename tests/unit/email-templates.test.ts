@@ -103,12 +103,14 @@ describe("template registry", () => {
       "traveler.in-journey-companion",
       "traveler.journey-pass-confirmation",
       "traveler.curated-itinerary",
+      "ops.booking-request",
     ]);
   });
 
   it("narrows a string to a known template id", () => {
     expect(isEmailTemplateId("auth.login-code")).toBe(true);
     expect(isEmailTemplateId("traveler.booking-confirmation")).toBe(true);
+    expect(isEmailTemplateId("ops.booking-request")).toBe(true);
     expect(isEmailTemplateId("auth.password-reset")).toBe(false);
     expect(isEmailTemplateId("toString")).toBe(false);
     expect(isEmailTemplateId("constructor")).toBe(false);
@@ -253,6 +255,140 @@ describe("in-journey companion email", () => {
 
     expect(rendered.text).not.toContain("<");
     expect(rendered.text).not.toContain("style=");
+    const opens = (rendered.html.match(/<table/g) ?? []).length;
+    const closes = (rendered.html.match(/<\/table>/g) ?? []).length;
+    expect(opens).toBe(closes);
+  });
+});
+
+describe("concierge ops booking request alert (ops.booking-request)", () => {
+  const OPS_REQUEST = {
+    patronName: "Aanya Kapoor",
+    patronEmail: "aanya@example.com",
+    requestedDate: "Sat, 12 Dec 2026",
+    requestedTimeWindow: "17:00 – 21:30 IST",
+    partySize: 4,
+    venues: [
+      {
+        title: "Mystery Rooms Viman Nagar: 60-Minute Live Escape Room Mission",
+        addressLine: "2nd Floor, A Wing, Nyati Empress, Viman Nagar, Pune",
+        startsAt: "17:00",
+      },
+      {
+        title: "Toit Brewery: Flagship Craft Beer Sampler & Wood-Fired Sourdough Pizza",
+        addressLine: "Metro Traders Compound, East Avenue, Kalyani Nagar, Pune",
+        startsAt: "19:00",
+      },
+    ],
+    planSummary: "The Adrenaline Pulse — escape room followed by craft tasting.",
+    estimatedSpendFormatted: "₹3,600 (Mystery Rooms only; Toit on enquiry)",
+    curationFeeFormatted: "₹500",
+  } as const;
+
+  it("renders all request fields, venues, luxury tokens, and unconfirmed-request notice", () => {
+    const rendered = renderEmailTemplate("ops.booking-request", OPS_REQUEST);
+
+    expect(rendered.subject).toBe(
+      "[Concierge Ops] Booking Request: Aanya Kapoor · 4 guests · Sat, 12 Dec 2026",
+    );
+
+    for (const body of [rendered.text, rendered.html]) {
+      expect(body).toContain("Aanya Kapoor");
+      expect(body).toContain("aanya@example.com");
+      expect(body).toContain("Sat, 12 Dec 2026");
+      expect(body).toContain("17:00 – 21:30 IST");
+      expect(body).toContain("4 guests");
+      expect(body).toContain("Mystery Rooms Viman Nagar");
+      expect(body).toContain("Toit Brewery");
+      expect(body).toContain("The Adrenaline Pulse");
+      expect(body).toContain("₹3,600");
+      expect(body).toContain("₹500");
+      expect(body.toLowerCase()).toContain("not a confirmed reservation");
+    }
+
+    expect(rendered.html).toContain(LUXURY_BRAND.deepPine);
+    expect(rendered.html).toContain(LUXURY_BRAND.champagneGold);
+    expect(rendered.html).toContain(LUXURY_BRAND.warmIvory);
+    expect(rendered.html).toContain("Concierge Ops Alert");
+  });
+
+  it("formats singular guest count cleanly", () => {
+    const rendered = renderEmailTemplate("ops.booking-request", {
+      ...OPS_REQUEST,
+      partySize: 1,
+    });
+
+    expect(rendered.subject).toContain("1 guest");
+    expect(rendered.text).toContain("Party Size: 1 guest");
+    expect(rendered.html).toContain("1 guest");
+  });
+
+  it("handles null and blank fields safely without inventing ₹0 prices or fake venues", () => {
+    const rendered = renderEmailTemplate("ops.booking-request", {
+      patronName: "   ",
+      patronEmail: "",
+      requestedDate: "  ",
+      requestedTimeWindow: null,
+      partySize: 0,
+      venues: [],
+      planSummary: null,
+      estimatedSpendFormatted: null,
+      curationFeeFormatted: null,
+    });
+
+    expect(rendered.subject).toBe(
+      "[Concierge Ops] Booking Request: Guest · Not specified · Date TBC",
+    );
+    for (const body of [rendered.text, rendered.html]) {
+      expect(body).toContain("Not provided");
+      expect(body).toContain("Not specified");
+      expect(body).toContain("On enquiry (not quoted)");
+      expect(body).toContain("None specified");
+      expect(body).not.toContain("₹0");
+      expect(body).not.toContain("null");
+      expect(body).not.toContain("undefined");
+    }
+
+    const partialVenue = renderEmailTemplate("ops.booking-request", {
+      ...OPS_REQUEST,
+      requestedTimeWindow: null,
+      venues: [{ title: "Conrad Spa", addressLine: null, startsAt: null }],
+    });
+    expect(partialVenue.text).toContain("— Conrad Spa");
+    expect(partialVenue.html).toContain("Conrad Spa");
+    expect(partialVenue.html).not.toContain("null");
+  });
+
+  it("escapes untrusted HTML across patron, summary, and venue fields", () => {
+    const rendered = renderEmailTemplate("ops.booking-request", {
+      ...OPS_REQUEST,
+      patronName: `<script>alert("xss")</script>`,
+      patronEmail: `user+"<img src=x>@example.com`,
+      planSummary: `<b>Injected</b> & "quoted"`,
+      venues: [
+        {
+          title: `<img src=x onerror=alert(1)>`,
+          addressLine: `<a href="javascript:evil()">Lane 7</a>`,
+          startsAt: `<svg/onload=1>`,
+        },
+      ],
+    });
+
+    expect(rendered.html).not.toContain("<script>");
+    expect(rendered.html).not.toContain("<img");
+    expect(rendered.html).not.toContain("<svg");
+    expect(rendered.html).not.toContain('<a href="javascript:');
+    expect(rendered.html).toContain("&lt;script&gt;");
+    expect(rendered.html).toContain("&lt;img");
+    expect(rendered.html).toContain("&lt;a href=&quot;javascript:evil()&quot;&gt;");
+  });
+
+  it("produces balanced HTML tables, doctype, and markup-free plain text", () => {
+    const rendered = renderEmailTemplate("ops.booking-request", OPS_REQUEST);
+
+    expect(rendered.text).not.toContain("<");
+    expect(rendered.text).not.toContain("style=");
+    expect(rendered.html.startsWith("<!doctype html>")).toBe(true);
     const opens = (rendered.html.match(/<table/g) ?? []).length;
     const closes = (rendered.html.match(/<\/table>/g) ?? []).length;
     expect(opens).toBe(closes);
