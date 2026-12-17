@@ -114,6 +114,27 @@ export interface EmailTemplatePayloads {
     /** Opens the journey with the companion map. */
     readonly journeyUrl: string;
   };
+  /** Internal concierge/operations alert for a manual booking request. */
+  "ops.booking-request": {
+    readonly patronName: string;
+    readonly patronEmail: string;
+    readonly requestedDate: string;
+    readonly requestedTimeWindow: string | null;
+    readonly partySize: number;
+    readonly venues: readonly OpsBookingRequestVenue[];
+    readonly planSummary: string | null;
+    /** Pre-formatted spend string, or null when venue pricing is on enquiry. */
+    readonly estimatedSpendFormatted: string | null;
+    /** Pre-formatted curation fee, or null when not applicable or unquoted. */
+    readonly curationFeeFormatted: string | null;
+  };
+}
+
+/** One venue entry inside an internal concierge booking-request alert. */
+export interface OpsBookingRequestVenue {
+  readonly title: string;
+  readonly addressLine: string | null;
+  readonly startsAt: string | null;
 }
 
 /** One act as both journey emails print it. */
@@ -494,6 +515,100 @@ function itineraryHtml(variables: ItineraryPayload): string {
   });
 }
 
+/* --------------------------------------- 6. Concierge Ops Booking Request */
+
+type OpsBookingRequestPayload = EmailTemplatePayloads["ops.booking-request"];
+
+function cleanField(value: string | null | undefined, fallback: string): string {
+  const trimmed = value?.trim();
+  return trimmed && trimmed.length > 0 ? trimmed : fallback;
+}
+
+function opsPartyLabel(partySize: number): string {
+  return Number.isInteger(partySize) && partySize > 0 ? guestsLabel(partySize) : "Not specified";
+}
+
+function opsScheduleLabel(requestedDate: string, requestedTimeWindow: string | null): string {
+  const date = cleanField(requestedDate, "Not specified");
+  const window = requestedTimeWindow?.trim();
+  return window && window.length > 0 ? `${date} · ${window}` : date;
+}
+
+function opsVenueHtml(venue: OpsBookingRequestVenue): string {
+  const b = LUXURY_BRAND;
+  const title = cleanField(venue.title, "Unnamed venue");
+  const startsAt = venue.startsAt?.trim();
+  const addressLine = venue.addressLine?.trim();
+
+  return [
+    `<tr><td style="padding:12px 16px;border-bottom:1px solid ${b.border}">`,
+    `<p style="margin:0 0 4px;font-family:${b.serif};font-size:15px;font-weight:600;color:${b.deepPine}">`,
+    `${escapeHtml(title)}`,
+    startsAt
+      ? `<span style="font-family:${b.mono};font-size:12px;font-weight:400;color:${b.textMuted}"> &nbsp;&middot;&nbsp; ${escapeHtml(startsAt)}</span>`
+      : "",
+    `</p>`,
+    addressLine
+      ? `<p style="margin:0;font-family:${b.sans};font-size:12.5px;line-height:1.5;color:${b.textMuted}">${escapeHtml(addressLine)}</p>`
+      : "",
+    `</td></tr>`,
+  ].join("");
+}
+
+function opsBookingRequestHtml(variables: OpsBookingRequestPayload): string {
+  const b = LUXURY_BRAND;
+  const patronName = cleanField(variables.patronName, "Not provided");
+  const patronEmail = cleanField(variables.patronEmail, "Not provided");
+  const schedule = opsScheduleLabel(variables.requestedDate, variables.requestedTimeWindow);
+  const party = opsPartyLabel(variables.partySize);
+  const planSummary = cleanField(variables.planSummary, "Not provided");
+  const estimatedSpend = cleanField(variables.estimatedSpendFormatted, "On enquiry (not quoted)");
+  const curationFee = cleanField(variables.curationFeeFormatted, "Not specified");
+
+  const venuesHtml =
+    variables.venues.length > 0
+      ? variables.venues.map(opsVenueHtml).join("")
+      : `<tr><td style="padding:12px 16px;font-family:${b.sans};font-size:13px;color:${b.textMuted}">None specified</td></tr>`;
+
+  const content = [
+    `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" `,
+    `style="border:1px solid ${b.border};border-radius:10px;margin-bottom:20px;border-collapse:collapse">`,
+    `<tr><td style="padding:12px 16px;border-bottom:1px solid ${b.border};font-family:${b.sans};font-size:12px;color:${b.textMuted};width:34%">Patron Name</td>`,
+    `<td style="padding:12px 16px;border-bottom:1px solid ${b.border};font-family:${b.sans};font-size:13.5px;font-weight:600;color:${b.deepPine}">${escapeHtml(patronName)}</td></tr>`,
+    `<tr><td style="padding:12px 16px;border-bottom:1px solid ${b.border};font-family:${b.sans};font-size:12px;color:${b.textMuted}">Patron Email</td>`,
+    `<td style="padding:12px 16px;border-bottom:1px solid ${b.border};font-family:${b.mono};font-size:13px;color:${b.textBody}">${escapeHtml(patronEmail)}</td></tr>`,
+    `<tr><td style="padding:12px 16px;border-bottom:1px solid ${b.border};font-family:${b.sans};font-size:12px;color:${b.textMuted}">Requested Date &amp; Time</td>`,
+    `<td style="padding:12px 16px;border-bottom:1px solid ${b.border};font-family:${b.sans};font-size:13.5px;color:${b.textBody}">${escapeHtml(schedule)}</td></tr>`,
+    `<tr><td style="padding:12px 16px;border-bottom:1px solid ${b.border};font-family:${b.sans};font-size:12px;color:${b.textMuted}">Party Size</td>`,
+    `<td style="padding:12px 16px;border-bottom:1px solid ${b.border};font-family:${b.sans};font-size:13.5px;color:${b.textBody}">${escapeHtml(party)}</td></tr>`,
+    `<tr><td style="padding:12px 16px;border-bottom:1px solid ${b.border};font-family:${b.sans};font-size:12px;color:${b.textMuted};vertical-align:top">Plan Summary</td>`,
+    `<td style="padding:12px 16px;border-bottom:1px solid ${b.border};font-family:${b.sans};font-size:13.5px;line-height:1.5;color:${b.textBody}">${escapeHtml(planSummary)}</td></tr>`,
+    `<tr><td style="padding:12px 16px;border-bottom:1px solid ${b.border};font-family:${b.sans};font-size:12px;color:${b.textMuted}">Estimated Spend</td>`,
+    `<td style="padding:12px 16px;border-bottom:1px solid ${b.border};font-family:${b.mono};font-size:13.5px;font-weight:600;color:${b.deepPine}">${escapeHtml(estimatedSpend)}</td></tr>`,
+    `<tr><td style="padding:12px 16px;font-family:${b.sans};font-size:12px;color:${b.textMuted}">Curation Fee</td>`,
+    `<td style="padding:12px 16px;font-family:${b.mono};font-size:13.5px;color:${b.textBody}">${escapeHtml(curationFee)}</td></tr>`,
+    `</table>`,
+
+    `<p style="margin:0 0 8px;font-family:${b.sans};font-size:11px;letter-spacing:1.5px;text-transform:uppercase;color:${b.champagneGold}">Requested Venue(s)</p>`,
+    `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" `,
+    `style="background-color:${b.warmIvory};border:1px solid ${b.border};border-radius:10px;border-collapse:collapse">`,
+    venuesHtml,
+    `</table>`,
+  ].join("");
+
+  return renderLuxuryEmailShell({
+    previewText: `Concierge booking request from ${patronName} · ${party} · ${schedule}`,
+    badgeText: "Concierge Ops Alert",
+    heading: "New Booking Request",
+    subheading:
+      "Manual concierge review required. This is a booking request only — not a confirmed reservation.",
+    bodyContentHtml: content,
+    footerNoteHtml:
+      "Internal operations alert. No reservation has been confirmed with any venue and no payment has been collected.",
+    theme: "ivory",
+  });
+}
+
 /* ----------------------------------------------------------- Template Map */
 
 const TEMPLATES: { [K in EmailTemplateId]: EmailTemplate<K> } = {
@@ -646,6 +761,57 @@ const TEMPLATES: { [K in EmailTemplateId]: EmailTemplate<K> } = {
       ].join("\n"),
 
     html: itineraryHtml,
+  },
+
+  "ops.booking-request": {
+    subject: ({ patronName, partySize, requestedDate }) =>
+      `[Concierge Ops] Booking Request: ${cleanField(patronName, "Guest")} · ${opsPartyLabel(partySize)} · ${cleanField(requestedDate, "Date TBC")}`,
+
+    text: (variables) => {
+      const patronName = cleanField(variables.patronName, "Not provided");
+      const patronEmail = cleanField(variables.patronEmail, "Not provided");
+      const schedule = opsScheduleLabel(variables.requestedDate, variables.requestedTimeWindow);
+      const party = opsPartyLabel(variables.partySize);
+      const planSummary = cleanField(variables.planSummary, "Not provided");
+      const estimatedSpend = cleanField(
+        variables.estimatedSpendFormatted,
+        "On enquiry (not quoted)",
+      );
+      const curationFee = cleanField(variables.curationFeeFormatted, "Not specified");
+
+      const venueLines =
+        variables.venues.length > 0
+          ? variables.venues.flatMap((venue) => {
+              const title = cleanField(venue.title, "Unnamed venue");
+              const startsAt = venue.startsAt?.trim();
+              const addressLine = venue.addressLine?.trim();
+              return [
+                `— ${title}${startsAt ? ` · ${startsAt}` : ""}`,
+                ...(addressLine ? [`  ${addressLine}`] : []),
+              ];
+            })
+          : ["  None specified"];
+
+      return [
+        "Concierge Ops Alert — New Booking Request",
+        "Status: Booking request only (not a confirmed reservation; no payment collected).",
+        "",
+        `Patron Name: ${patronName}`,
+        `Patron Email: ${patronEmail}`,
+        `Requested Date & Time: ${schedule}`,
+        `Party Size: ${party}`,
+        `Plan Summary: ${planSummary}`,
+        `Estimated Spend: ${estimatedSpend}`,
+        `Curation Fee: ${curationFee}`,
+        "",
+        "Requested Venue(s):",
+        ...venueLines,
+        "",
+        `${EMAIL_SENDER_NAME} · ${LUXURY_BRAND.tagline}`,
+      ].join("\n");
+    },
+
+    html: opsBookingRequestHtml,
   },
 };
 
