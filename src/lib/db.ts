@@ -1,5 +1,6 @@
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@/generated/prisma/client";
+import { resolvePostgresConnection } from "@/lib/db-ssl";
 import { env, isProduction } from "@/lib/env";
 
 /**
@@ -21,9 +22,10 @@ const globalForPrisma = globalThis as unknown as {
 };
 
 function createPrismaClient(): PrismaClient {
+  const { connectionString, ssl } = resolvePostgresConnection(env.DATABASE_URL, process.env);
   const adapter = new PrismaPg({
-    connectionString: env.DATABASE_URL,
-    ssl: env.DATABASE_URL.includes("supabase.co") ? { rejectUnauthorized: false } : undefined,
+    connectionString,
+    ...(ssl ? { ssl } : {}),
     // Bounded pool: the web service and the worker both draw from the same
     // Supabase session pooler (pool_size 15), so each process keeps a minimal
     // pool and releases idle connections immediately.

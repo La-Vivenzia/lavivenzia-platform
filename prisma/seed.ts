@@ -1,8 +1,8 @@
-process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
 import "../src/lib/load-env";
 
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../src/generated/prisma/client";
+import { resolvePostgresConnection } from "../src/lib/db-ssl";
 import {
   ALL_PERMISSIONS,
   PERMISSION_DESCRIPTIONS,
@@ -39,10 +39,12 @@ if (!connectionString) {
   throw new Error("DATABASE_URL (or DIRECT_DATABASE_URL) must be set to seed the database.");
 }
 
+const pgConfig = resolvePostgresConnection(connectionString, process.env);
+
 const prisma = new PrismaClient({
   adapter: new PrismaPg({
-    connectionString,
-    ssl: connectionString.includes("supabase.co") ? { rejectUnauthorized: false } : undefined,
+    connectionString: pgConfig.connectionString,
+    ...(pgConfig.ssl ? { ssl: pgConfig.ssl } : {}),
   }),
 });
 
